@@ -151,7 +151,7 @@ func configureCmds() {
 }
 
 func handleMainCmd(cmd *cobra.Command, args []string) error {
-	return fmt.Errorf("Must specify a subcommand")
+	return fmt.Errorf("must specify a subcommand")
 }
 
 func handlePrCmd(cmd *cobra.Command, args []string) error {
@@ -246,7 +246,7 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 
 	buildkitdEnviron, err := getBuildkitdEnviron()
 	if err != nil {
-		return fmt.Errorf("Error getting buildkitd environ for pr: %s", err)
+		return fmt.Errorf("error getting buildkitd environ for pr: %s", err)
 	}
 
 	slog.Info(fmt.Sprintf(
@@ -270,14 +270,14 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestResultsImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Test results image build for pr failed: %s", err)
+		return fmt.Errorf("test results image build for pr failed: %s", err)
 	}
 
 	// Extract pr test result artifacts if artifacts are expected
 	if numArtifacts > 0 {
 		err = untar(fmt.Sprintf("%s/%s", artifactsDir, ARTIFACTS_TAR_NAME), artifactsDir)
 		if err != nil {
-			return fmt.Errorf("Failed to extract pr test result artifacts: %s", err)
+			return fmt.Errorf("failed to extract pr test result artifacts: %s", err)
 		}
 	}
 
@@ -308,7 +308,7 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Integration test image build for pr failed: %s", err)
+		return fmt.Errorf("integration test image build for pr failed: %s", err)
 	}
 
 	// Build the PR image
@@ -333,7 +333,7 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Image build for pr failed: %s", err)
+		return fmt.Errorf("image build for pr failed: %s", err)
 	}
 
 	return nil
@@ -462,7 +462,7 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	buildkitdEnviron, err := getBuildkitdEnviron()
 	if err != nil {
-		return fmt.Errorf("Error getting buildkitd environ for commit: %s", err)
+		return fmt.Errorf("error getting buildkitd environ for commit: %s", err)
 	}
 
 	slog.Info(fmt.Sprintf(
@@ -486,14 +486,14 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestResultsImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Test results image build for commit failed: %s", err)
+		return fmt.Errorf("test results image build for commit failed: %s", err)
 	}
 
 	// Extract commit test result artifacts if artifacts are expected
 	if numArtifacts > 0 {
 		err = untar(fmt.Sprintf("%s/%s", artifactsDir, ARTIFACTS_TAR_NAME), artifactsDir)
 		if err != nil {
-			return fmt.Errorf("Failed to extract commit test result artifacts: %s", err)
+			return fmt.Errorf("failed to extract commit test result artifacts: %s", err)
 		}
 	}
 
@@ -533,7 +533,7 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Integration test image build for commit failed: %s", err)
+		return fmt.Errorf("integration test image build for commit failed: %s", err)
 	}
 
 	// Build the commit image
@@ -569,7 +569,7 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("Image build for commit failed: %s", err)
+		return fmt.Errorf("image build for commit failed: %s", err)
 	}
 
 	return nil
@@ -593,7 +593,7 @@ func isBuildSkipped(statusFile string) (bool, error) {
 func untar(tarPath string, targetDir string) error {
 	file, err := os.Open(tarPath)
 	if err != nil {
-		return fmt.Errorf("Failed to open tar file %s: %s", tarPath, err)
+		return fmt.Errorf("failed to open tar file %s: %s", tarPath, err)
 	}
 	defer file.Close()
 
@@ -606,7 +606,7 @@ func untar(tarPath string, targetDir string) error {
 		}
 
 		if err != nil {
-			return fmt.Errorf("Failed while reading tar file %s: %s", tarPath, err)
+			return fmt.Errorf("failed while reading tar file %s: %s", tarPath, err)
 		}
 
 		if header == nil {
@@ -619,13 +619,13 @@ func untar(tarPath string, targetDir string) error {
 		switch header.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(target, header.FileInfo().Mode()); err != nil {
-				return fmt.Errorf("Error extracting dir %s from tar %s: %s", target, tarPath, err)
+				return fmt.Errorf("error extracting dir %s from tar %s: %s", target, tarPath, err)
 			}
 
 		case tar.TypeReg:
 			outFile, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR|os.O_TRUNC, header.FileInfo().Mode())
 			if err != nil {
-				return fmt.Errorf("Error extracting file %s from tar %s: %s", target, tarPath, err)
+				return fmt.Errorf("error extracting file %s from tar %s: %s", target, tarPath, err)
 			}
 
 			// Copy contents from the tar reader to the file
@@ -633,11 +633,11 @@ func untar(tarPath string, targetDir string) error {
 				if closeErr := outFile.Close(); closeErr != nil {
 					slog.Warn(fmt.Sprintf("error closing file %s from tar %s after copy error: %s", target, tarPath, closeErr))
 				}
-				return fmt.Errorf("Error copying file %s from tar %s: %s", target, tarPath, err)
+				return fmt.Errorf("error copying file %s from tar %s: %s", target, tarPath, err)
 			}
 			err = outFile.Close()
 			if err != nil {
-				return fmt.Errorf("Error closing file %s from tar %s: %s", target, tarPath, err)
+				return fmt.Errorf("error closing file %s from tar %s: %s", target, tarPath, err)
 			}
 		}
 	}
@@ -663,7 +663,7 @@ func getBuildkitdRoot() (string, error) {
 
 		buildkitdRoot := fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, i)
 		if err := os.MkdirAll(buildkitdRoot, 0755); err != nil {
-			return "", fmt.Errorf("Failed to create buildkitd root: %s", err)
+			return "", fmt.Errorf("failed to create buildkitd root: %s", err)
 		}
 
 		buildkitdLockPath := filepath.Join(buildkitdRoot, BUILDKITD_LOCK_NAME)
@@ -672,7 +672,7 @@ func getBuildkitdRoot() (string, error) {
 		isBuildkitdLocked, err := buildkitdLock.TryLock()
 
 		if err != nil {
-			return "", fmt.Errorf("Failed to lock %s: %s", buildkitdLockPath, err)
+			return "", fmt.Errorf("failed to lock %s: %s", buildkitdLockPath, err)
 		}
 
 		if isBuildkitdLocked {
@@ -683,7 +683,7 @@ func getBuildkitdRoot() (string, error) {
 	}
 
 	return "", fmt.Errorf(
-		"Reached the max number of buildkitd build roots while creating %s",
+		"reached the max number of buildkitd build roots while creating %s",
 		fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, MAX_BUILDKITD_ROOTS),
 	)
 }
