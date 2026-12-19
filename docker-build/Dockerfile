@@ -4,16 +4,15 @@ FROM golang:1.27.1 AS build
 WORKDIR /app
 
 COPY go.mod go.sum ./
-RUN go mod download
-
 COPY main.go ./
 
-RUN CGO_ENABLED=0 GOOS=linux go build -o /docker-build
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+  CGO_ENABLED=0 GOOS=linux go build -o /docker-build
 
 # Lint. Tests are skipped for deploy steps
 # Instead, they should be covered by the caller
 FROM build AS test-results
-RUN --mount=type=cache,target=/root/.cache/go-build \
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
   gofmt -d -e -s . && \
   go vet ./... && \
   go tool staticcheck ./... && \
