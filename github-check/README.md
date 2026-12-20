@@ -1,8 +1,8 @@
-# deploy-steps-github-check
+# github-check
 
-This contains steps to start or complete a GitHub check run.
+Starts or completes a GitHub check run. Available commands:
 
-Available commands:
+- `start` - Starts a GitHub check run and writes the check run id to an output file
+- `complete` - Completes a GitHub check run based on the workflow status
 
-`github-check-start.sh` - The default command. Starts a GitHub check run
-`github-check-complete.sh` - Completes a GitHub check run
+Use `--help` with a command to list the required flags.
