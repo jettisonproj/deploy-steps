@@ -28,8 +28,9 @@ const (
 	BUILDKITD_FLAGS_ENV_VAR = "BUILDKITD_FLAGS"
 	// Template for the buildkitd root
 	BUILDKITD_ROOT_TEMPLATE = "/home/user/.local/share/buildkit-%d"
-	// Name of the buildkitd lock file
-	BUILDKITD_LOCK_NAME = "buildkitd.lock"
+	// Name of the buildkitd root lock file. Separate from the buildkitd.lock
+	// file that BuildKit uses, so it can be held through the build
+	BUILDKITD_ROOT_LOCK_NAME = "docker-build.lock"
 	// Max number of buildkitd roots to allow
 	MAX_BUILDKITD_ROOTS = 10
 	// String written to the status-path when the image build is skipped
@@ -244,10 +245,11 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	buildkitdEnviron, err := getBuildkitdEnviron()
+	buildkitdEnviron, buildkitdRootLock, err := getBuildkitdEnviron()
 	if err != nil {
 		return fmt.Errorf("error getting buildkitd environ for pr: %s", err)
 	}
+	defer releaseLock(buildkitdRootLock)
 
 	slog.Info(fmt.Sprintf(
 		"Starting test results image build for pr using %s with args %s and environ %s",
@@ -460,10 +462,11 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	buildkitdEnviron, err := getBuildkitdEnviron()
+	buildkitdEnviron, buildkitdRootLock, err := getBuildkitdEnviron()
 	if err != nil {
 		return fmt.Errorf("error getting buildkitd environ for commit: %s", err)
 	}
+	defer releaseLock(buildkitdRootLock)
 
 	slog.Info(fmt.Sprintf(
 		"Starting test results image build for commit using %s with args %s and environ %s",
@@ -643,46 +646,45 @@ func untar(tarPath string, targetDir string) error {
 	}
 }
 
-func getBuildkitdEnviron() (string, error) {
-	buildkitdRoot, err := getBuildkitdRoot()
+func getBuildkitdEnviron() (string, *flock.Flock, error) {
+	buildkitdRoot, buildkitdRootLock, err := getBuildkitdRoot()
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 
 	return fmt.Sprintf(
 		"%s=--oci-worker-no-process-sandbox --root %s",
 		BUILDKITD_FLAGS_ENV_VAR,
 		buildkitdRoot,
-	), nil
+	), buildkitdRootLock, nil
 }
 
-// Get an unused buildkitd root by checking for file locks. See:
+// Get an unused buildkitd root by checking for file locks. This is a lock on top
+// of the one used by BuildKit, so that it can be held through the build. See:
 // https://github.com/moby/buildkit/blob/master/cmd/buildkitd/main.go
-func getBuildkitdRoot() (string, error) {
+func getBuildkitdRoot() (string, *flock.Flock, error) {
 	for i := 1; i < MAX_BUILDKITD_ROOTS; i += 1 {
 
 		buildkitdRoot := fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, i)
 		if err := os.MkdirAll(buildkitdRoot, 0755); err != nil {
-			return "", fmt.Errorf("failed to create buildkitd root: %s", err)
+			return "", nil, fmt.Errorf("failed to create buildkitd root: %s", err)
 		}
 
-		buildkitdLockPath := filepath.Join(buildkitdRoot, BUILDKITD_LOCK_NAME)
+		buildkitdRootLockPath := filepath.Join(buildkitdRoot, BUILDKITD_ROOT_LOCK_NAME)
 
-		buildkitdLock := flock.New(buildkitdLockPath)
-		isBuildkitdLocked, err := buildkitdLock.TryLock()
+		buildkitdRootLock := flock.New(buildkitdRootLockPath)
+		isBuildkitdRootLocked, err := buildkitdRootLock.TryLock()
 
 		if err != nil {
-			return "", fmt.Errorf("failed to lock %s: %s", buildkitdLockPath, err)
+			return "", nil, fmt.Errorf("failed to lock %s: %s", buildkitdRootLockPath, err)
 		}
 
-		if isBuildkitdLocked {
-			buildkitdLock.Unlock()
-			os.RemoveAll(buildkitdLockPath)
-			return buildkitdRoot, nil
+		if isBuildkitdRootLocked {
+			return buildkitdRoot, buildkitdRootLock, nil
 		}
 	}
 
-	return "", fmt.Errorf(
+	return "", nil, fmt.Errorf(
 		"reached the max number of buildkitd build roots while creating %s",
 		fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, MAX_BUILDKITD_ROOTS),
 	)
@@ -704,6 +706,18 @@ func setupLogAttrs(groups []string, a slog.Attr) slog.Attr {
 		return slog.Attr{}
 	}
 	return a
+}
+
+func releaseLock(buildkitdRootLock *flock.Flock) {
+	buildkitdRootLockPath := buildkitdRootLock.Path()
+
+	if err := buildkitdRootLock.Unlock(); err != nil {
+		slog.Warn(fmt.Sprintf("failed to unlock %s: %s", buildkitdRootLockPath, err))
+	}
+
+	if err := os.RemoveAll(buildkitdRootLockPath); err != nil {
+		slog.Warn(fmt.Sprintf("failed to remove %s: %s", buildkitdRootLockPath, err))
+	}
 }
 
 func main() {
