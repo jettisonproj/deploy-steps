@@ -28,8 +28,9 @@ const (
 	BUILDKITD_FLAGS_ENV_VAR = "BUILDKITD_FLAGS"
 	// Template for the buildkitd root
 	BUILDKITD_ROOT_TEMPLATE = "/home/user/.local/share/buildkit-%d"
-	// Name of the buildkitd lock file
-	BUILDKITD_LOCK_NAME = "buildkitd.lock"
+	// Name of the lock file used to reserve a buildkitd root. This is separate
+	// from the lock file used by buildkitd, so it can be held during the build
+	BUILDKITD_ROOT_LOCK_NAME = "docker-build.lock"
 	// Max number of buildkitd roots to allow
 	MAX_BUILDKITD_ROOTS = 10
 	// String written to the status-path when the image build is skipped
@@ -244,10 +245,12 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	buildkitdEnviron, err := getBuildkitdEnviron()
+	buildkitdRoot, buildkitdRootLock, err := lockBuildkitdRoot()
 	if err != nil {
-		return fmt.Errorf("error getting buildkitd environ for pr: %s", err)
+		return fmt.Errorf("error locking buildkitd root for pr: %s", err)
 	}
+	defer buildkitdRootLock.Unlock()
+	buildkitdEnviron := getBuildkitdEnviron(buildkitdRoot)
 
 	slog.Info(fmt.Sprintf(
 		"Starting test results image build for pr using %s with args %s and environ %s",
@@ -460,10 +463,12 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 		)
 	}
 
-	buildkitdEnviron, err := getBuildkitdEnviron()
+	buildkitdRoot, buildkitdRootLock, err := lockBuildkitdRoot()
 	if err != nil {
-		return fmt.Errorf("error getting buildkitd environ for commit: %s", err)
+		return fmt.Errorf("error locking buildkitd root for commit: %s", err)
 	}
+	defer buildkitdRootLock.Unlock()
+	buildkitdEnviron := getBuildkitdEnviron(buildkitdRoot)
 
 	slog.Info(fmt.Sprintf(
 		"Starting test results image build for commit using %s with args %s and environ %s",
@@ -643,46 +648,38 @@ func untar(tarPath string, targetDir string) error {
 	}
 }
 
-func getBuildkitdEnviron() (string, error) {
-	buildkitdRoot, err := getBuildkitdRoot()
-	if err != nil {
-		return "", err
-	}
-
+func getBuildkitdEnviron(buildkitdRoot string) string {
 	return fmt.Sprintf(
 		"%s=--oci-worker-no-process-sandbox --root %s",
 		BUILDKITD_FLAGS_ENV_VAR,
 		buildkitdRoot,
-	), nil
+	)
 }
 
-// Get an unused buildkitd root by checking for file locks. See:
-// https://github.com/moby/buildkit/blob/master/cmd/buildkitd/main.go
-func getBuildkitdRoot() (string, error) {
+// Reserve an unused buildkitd root, so it is not used by concurrent builds.
+// The lock must be held until all builds that use the root are finished
+func lockBuildkitdRoot() (string, *flock.Flock, error) {
 	for i := 1; i < MAX_BUILDKITD_ROOTS; i += 1 {
 
 		buildkitdRoot := fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, i)
 		if err := os.MkdirAll(buildkitdRoot, 0755); err != nil {
-			return "", fmt.Errorf("failed to create buildkitd root: %s", err)
+			return "", nil, fmt.Errorf("failed to create buildkitd root: %s", err)
 		}
 
-		buildkitdLockPath := filepath.Join(buildkitdRoot, BUILDKITD_LOCK_NAME)
+		buildkitdRootLockPath := filepath.Join(buildkitdRoot, BUILDKITD_ROOT_LOCK_NAME)
 
-		buildkitdLock := flock.New(buildkitdLockPath)
-		isBuildkitdLocked, err := buildkitdLock.TryLock()
-
+		buildkitdRootLock := flock.New(buildkitdRootLockPath)
+		isLocked, err := buildkitdRootLock.TryLock()
 		if err != nil {
-			return "", fmt.Errorf("failed to lock %s: %s", buildkitdLockPath, err)
+			return "", nil, fmt.Errorf("failed to lock %s: %s", buildkitdRootLockPath, err)
 		}
 
-		if isBuildkitdLocked {
-			buildkitdLock.Unlock()
-			os.RemoveAll(buildkitdLockPath)
-			return buildkitdRoot, nil
+		if isLocked {
+			return buildkitdRoot, buildkitdRootLock, nil
 		}
 	}
 
-	return "", fmt.Errorf(
+	return "", nil, fmt.Errorf(
 		"reached the max number of buildkitd build roots while creating %s",
 		fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, MAX_BUILDKITD_ROOTS),
 	)
