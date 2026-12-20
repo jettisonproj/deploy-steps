@@ -28,8 +28,6 @@ const (
 	GITHUB_API_VERSION = "2022-11-28"
 	// Timeout for each GitHub API request
 	GITHUB_API_TIMEOUT = 30 * time.Second
-	// Max number of redirects to follow
-	MAX_REDIRECTS = 10
 )
 
 var (
@@ -389,10 +387,7 @@ func sendGitHubRequest(method string, path string, token string, requestBody any
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	httpClient := &http.Client{
-		Timeout:       GITHUB_API_TIMEOUT,
-		CheckRedirect: checkRedirect,
-	}
+	httpClient := &http.Client{Timeout: GITHUB_API_TIMEOUT}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("request failed: %s", err)
@@ -415,18 +410,6 @@ func sendGitHubRequest(method string, path string, token string, requestBody any
 	return nil
 }
 
-// By default, the http client changes writes to a GET for some redirects.
-// Return an error instead, since the write would be silently dropped
-func checkRedirect(req *http.Request, via []*http.Request) error {
-	if len(via) >= MAX_REDIRECTS {
-		return fmt.Errorf("stopped after %d redirects", MAX_REDIRECTS)
-	}
-	if req.Method != via[0].Method {
-		return fmt.Errorf("redirect changed method from %s to %s", via[0].Method, req.Method)
-	}
-	return nil
-}
-
 // Read an RSA private key from a PEM file. GitHub generates keys in the
 // PKCS#1 format, but PKCS#8 is also supported
 func readPrivateKey(keyPath string) (*rsa.PrivateKey, error) {
@@ -435,6 +418,7 @@ func readPrivateKey(keyPath string) (*rsa.PrivateKey, error) {
 		return nil, fmt.Errorf("failed to read private key: %s", err)
 	}
 
+	// The unused variable is the rest of the data after the PEM block
 	block, _ := pem.Decode(keyBytes)
 	if block == nil {
 		return nil, fmt.Errorf("no PEM data found in private key %s", keyPath)
