@@ -629,6 +629,7 @@ func untar(tarPath string, targetDir string) error {
 			}
 
 			// Copy contents from the tar reader to the file
+			// The unused variable is the number of bytes copied
 			if _, err := io.Copy(outFile, tarReader); err != nil {
 				if closeErr := outFile.Close(); closeErr != nil {
 					slog.Warn(fmt.Sprintf("error closing file %s from tar %s after copy error: %s", target, tarPath, closeErr))
