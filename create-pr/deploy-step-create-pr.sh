@@ -122,12 +122,14 @@ git remote set-url origin "${NEW_REPO_URL}"
 git-push-to-branch "${REPO_BRANCH}" "${PR_BRANCH}"
 
 # Create a PR
-PULL_REQUEST_DATA='{
-  "title": "'"${PR_TITLE}"'",
-  "body": "'"${PR_BODY//$'\n'/\\n}"'",
-  "head": "'"${PR_BRANCH}"'",
-  "base": "'"${REPO_BRANCH}"'"
-}'
+PULL_REQUEST_DATA="$(
+  jq --null-input \
+    --arg title "${PR_TITLE}" \
+    --arg body "${PR_BODY}" \
+    --arg head "${PR_BRANCH}" \
+    --arg base "${REPO_BRANCH}" \
+    '{title: $title, body: $body, head: $head, base: $base}'
+)"
 
 CREATE_PR_RESPONSE="$(
   curl \
