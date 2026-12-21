@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/lmittmann/tint"
@@ -24,29 +25,43 @@ import (
 const (
 	GITHUB_API_URL     = "https://api.github.com"
 	GITHUB_API_VERSION = "2022-11-28"
-	GITHUB_API_TIMEOUT = 30 * time.Second
+	GITEA_API_VERSION  = "/api/v1"
+	API_TIMEOUT        = 30 * time.Second
 )
 
 var (
 	mainCmd = &cobra.Command{
 		Use:   "github-check",
-		Short: "Start or complete a GitHub check run",
-		Long:  `Starts or completes a GitHub check run for an Argo workflow`,
+		Short: "Start or complete a GitHub check run or a Gitea commit status",
+		Long:  `Starts or completes a GitHub check run or a Gitea commit status for an Argo workflow`,
 		RunE:  handleMainCmd,
 	}
-	startCmd = &cobra.Command{
-		Use:   "start",
+	githubStartCmd = &cobra.Command{
+		Use:   "github-start",
 		Short: "Start a GitHub check run",
 		Long: `Starts a GitHub check run for a commit.
 The id of the check run is written to the output file, so it can be completed later`,
-		RunE: handleStartCmd,
+		RunE: handleGithubStartCmd,
 	}
-	completeCmd = &cobra.Command{
-		Use:   "complete",
+	githubCompleteCmd = &cobra.Command{
+		Use:   "github-complete",
 		Short: "Complete a GitHub check run",
 		Long: `Completes a GitHub check run.
 The conclusion of the check run is based on the workflow status`,
-		RunE: handleCompleteCmd,
+		RunE: handleGithubCompleteCmd,
+	}
+	giteaStartCmd = &cobra.Command{
+		Use:   "gitea-start",
+		Short: "Start a Gitea commit status",
+		Long:  `Starts a pending Gitea commit status`,
+		RunE:  handleGiteaStartCmd,
+	}
+	giteaCompleteCmd = &cobra.Command{
+		Use:   "gitea-complete",
+		Short: "Complete a Gitea commit status",
+		Long: `Completes a Gitea commit status.
+The state of the commit status is based on the workflow status`,
+		RunE: handleGiteaCompleteCmd,
 	}
 )
 
@@ -82,97 +97,147 @@ type updateCheckRunRequest struct {
 	Output     checkRunOutput `json:"output"`
 }
 
+type commitStatusRequest struct {
+	State       string `json:"state"`
+	Context     string `json:"context"`
+	TargetUrl   string `json:"target_url"`
+	Description string `json:"description"`
+}
+
 func configureCmds() {
-	startFlags := startCmd.Flags()
+	githubStartFlags := githubStartCmd.Flags()
 
-	startFlags.Int64("app-id", 0, "the GitHub App ID")
-	startCmd.MarkFlagRequired("app-id")
+	githubStartFlags.Int64("app-id", 0, "the GitHub App ID")
+	githubStartCmd.MarkFlagRequired("app-id")
 
-	startFlags.String("key-path", "", "the path to the private key of the GitHub App")
-	startCmd.MarkFlagRequired("key-path")
+	githubStartFlags.String("key-path", "", "the path to the private key of the GitHub App")
+	githubStartCmd.MarkFlagRequired("key-path")
 
-	startFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
-	startCmd.MarkFlagRequired("repo-short")
+	githubStartFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
+	githubStartCmd.MarkFlagRequired("repo-short")
 
-	startFlags.String("details-url", "", "the url to the Workflow UI")
-	startCmd.MarkFlagRequired("details-url")
+	githubStartFlags.String("details-url", "", "the url to the Workflow UI")
+	githubStartCmd.MarkFlagRequired("details-url")
 
-	startFlags.String("event-type", "", "the event type. Used in the GitHub check description")
-	startCmd.MarkFlagRequired("event-type")
+	githubStartFlags.String("event-type", "", "the event type. Used in the GitHub check description")
+	githubStartCmd.MarkFlagRequired("event-type")
 
-	startFlags.String("head-sha", "", "the head commit sha")
-	startCmd.MarkFlagRequired("head-sha")
+	githubStartFlags.String("head-sha", "", "the head commit sha")
+	githubStartCmd.MarkFlagRequired("head-sha")
 
-	startFlags.String("output-file", "", "the output file to contain the id of the started GitHub check run")
-	startCmd.MarkFlagRequired("output-file")
+	githubStartFlags.String("output-file", "", "the output file to contain the id of the started GitHub check run")
+	githubStartCmd.MarkFlagRequired("output-file")
 
-	completeFlags := completeCmd.Flags()
+	githubCompleteFlags := githubCompleteCmd.Flags()
 
-	completeFlags.Int64("app-id", 0, "the GitHub App ID")
-	completeCmd.MarkFlagRequired("app-id")
+	githubCompleteFlags.Int64("app-id", 0, "the GitHub App ID")
+	githubCompleteCmd.MarkFlagRequired("app-id")
 
-	completeFlags.String("key-path", "", "the path to the private key of the GitHub App")
-	completeCmd.MarkFlagRequired("key-path")
+	githubCompleteFlags.String("key-path", "", "the path to the private key of the GitHub App")
+	githubCompleteCmd.MarkFlagRequired("key-path")
 
-	completeFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
-	completeCmd.MarkFlagRequired("repo-short")
+	githubCompleteFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
+	githubCompleteCmd.MarkFlagRequired("repo-short")
 
-	completeFlags.String("details-url", "", "the url to the Workflow UI")
-	completeCmd.MarkFlagRequired("details-url")
+	githubCompleteFlags.String("details-url", "", "the url to the Workflow UI")
+	githubCompleteCmd.MarkFlagRequired("details-url")
 
-	completeFlags.String("event-type", "", "the event type. Used in the GitHub check description")
-	completeCmd.MarkFlagRequired("event-type")
+	githubCompleteFlags.String("event-type", "", "the event type. Used in the GitHub check description")
+	githubCompleteCmd.MarkFlagRequired("event-type")
 
-	completeFlags.Int64("check-run-id", 0, "the id of the check run to complete")
-	completeCmd.MarkFlagRequired("check-run-id")
+	githubCompleteFlags.Int64("check-run-id", 0, "the id of the check run to complete")
+	githubCompleteCmd.MarkFlagRequired("check-run-id")
 
-	completeFlags.String("workflow-status", "", "the completion status of the workflow (Succeeded, Failed, or Error)")
-	completeCmd.MarkFlagRequired("workflow-status")
+	githubCompleteFlags.String("workflow-status", "", "the completion status of the workflow (Succeeded, Failed, or Error)")
+	githubCompleteCmd.MarkFlagRequired("workflow-status")
 
-	mainCmd.AddCommand(startCmd, completeCmd)
+	giteaStartFlags := giteaStartCmd.Flags()
+
+	giteaStartFlags.String("gitea-base-url", "", `the Gitea base url. e.g. "http://gitea:3000"`)
+	giteaStartCmd.MarkFlagRequired("gitea-base-url")
+
+	giteaStartFlags.String("token-path", "", "the path to the API token of the Gitea user")
+	giteaStartCmd.MarkFlagRequired("token-path")
+
+	giteaStartFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
+	giteaStartCmd.MarkFlagRequired("repo-short")
+
+	giteaStartFlags.String("details-url", "", "the url to the Workflow UI")
+	giteaStartCmd.MarkFlagRequired("details-url")
+
+	giteaStartFlags.String("event-type", "", "the event type. Used in the Gitea commit status context")
+	giteaStartCmd.MarkFlagRequired("event-type")
+
+	giteaStartFlags.String("head-sha", "", "the head commit sha")
+	giteaStartCmd.MarkFlagRequired("head-sha")
+
+	giteaCompleteFlags := giteaCompleteCmd.Flags()
+
+	giteaCompleteFlags.String("gitea-base-url", "", `the Gitea base url. e.g. "http://gitea:3000"`)
+	giteaCompleteCmd.MarkFlagRequired("gitea-base-url")
+
+	giteaCompleteFlags.String("token-path", "", "the path to the API token of the Gitea user")
+	giteaCompleteCmd.MarkFlagRequired("token-path")
+
+	giteaCompleteFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
+	giteaCompleteCmd.MarkFlagRequired("repo-short")
+
+	giteaCompleteFlags.String("details-url", "", "the url to the Workflow UI")
+	giteaCompleteCmd.MarkFlagRequired("details-url")
+
+	giteaCompleteFlags.String("event-type", "", "the event type. Used in the Gitea commit status context")
+	giteaCompleteCmd.MarkFlagRequired("event-type")
+
+	giteaCompleteFlags.String("head-sha", "", "the commit sha of the commit status to complete")
+	giteaCompleteCmd.MarkFlagRequired("head-sha")
+
+	giteaCompleteFlags.String("workflow-status", "", "the completion status of the workflow (Succeeded, Failed, or Error)")
+	giteaCompleteCmd.MarkFlagRequired("workflow-status")
+
+	mainCmd.AddCommand(githubStartCmd, githubCompleteCmd, giteaStartCmd, giteaCompleteCmd)
 }
 
 func handleMainCmd(cmd *cobra.Command, args []string) error {
 	return fmt.Errorf("must specify a subcommand")
 }
 
-func handleStartCmd(cmd *cobra.Command, args []string) error {
+func handleGithubStartCmd(cmd *cobra.Command, args []string) error {
 	// Parse command flags
-	startFlags := cmd.Flags()
+	githubStartFlags := cmd.Flags()
 
-	appId, err := startFlags.GetInt64("app-id")
+	appId, err := githubStartFlags.GetInt64("app-id")
 	if err != nil {
-		return fmt.Errorf("error processing start app-id flag: %s", err)
+		return fmt.Errorf("error processing github-start app-id flag: %s", err)
 	}
 
-	keyPath, err := startFlags.GetString("key-path")
+	keyPath, err := githubStartFlags.GetString("key-path")
 	if err != nil {
-		return fmt.Errorf("error processing start key-path flag: %s", err)
+		return fmt.Errorf("error processing github-start key-path flag: %s", err)
 	}
 
-	repoShort, err := startFlags.GetString("repo-short")
+	repoShort, err := githubStartFlags.GetString("repo-short")
 	if err != nil {
-		return fmt.Errorf("error processing start repo-short flag: %s", err)
+		return fmt.Errorf("error processing github-start repo-short flag: %s", err)
 	}
 
-	detailsUrl, err := startFlags.GetString("details-url")
+	detailsUrl, err := githubStartFlags.GetString("details-url")
 	if err != nil {
-		return fmt.Errorf("error processing start details-url flag: %s", err)
+		return fmt.Errorf("error processing github-start details-url flag: %s", err)
 	}
 
-	eventType, err := startFlags.GetString("event-type")
+	eventType, err := githubStartFlags.GetString("event-type")
 	if err != nil {
-		return fmt.Errorf("error processing start event-type flag: %s", err)
+		return fmt.Errorf("error processing github-start event-type flag: %s", err)
 	}
 
-	headSha, err := startFlags.GetString("head-sha")
+	headSha, err := githubStartFlags.GetString("head-sha")
 	if err != nil {
-		return fmt.Errorf("error processing start head-sha flag: %s", err)
+		return fmt.Errorf("error processing github-start head-sha flag: %s", err)
 	}
 
-	outputFile, err := startFlags.GetString("output-file")
+	outputFile, err := githubStartFlags.GetString("output-file")
 	if err != nil {
-		return fmt.Errorf("error processing start output-file flag: %s", err)
+		return fmt.Errorf("error processing github-start output-file flag: %s", err)
 	}
 
 	// Done parsing flags. Silence usage when the next error is encountered
@@ -235,43 +300,43 @@ func handleStartCmd(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func handleCompleteCmd(cmd *cobra.Command, args []string) error {
+func handleGithubCompleteCmd(cmd *cobra.Command, args []string) error {
 	// Parse command flags
-	completeFlags := cmd.Flags()
+	githubCompleteFlags := cmd.Flags()
 
-	appId, err := completeFlags.GetInt64("app-id")
+	appId, err := githubCompleteFlags.GetInt64("app-id")
 	if err != nil {
-		return fmt.Errorf("error processing complete app-id flag: %s", err)
+		return fmt.Errorf("error processing github-complete app-id flag: %s", err)
 	}
 
-	keyPath, err := completeFlags.GetString("key-path")
+	keyPath, err := githubCompleteFlags.GetString("key-path")
 	if err != nil {
-		return fmt.Errorf("error processing complete key-path flag: %s", err)
+		return fmt.Errorf("error processing github-complete key-path flag: %s", err)
 	}
 
-	repoShort, err := completeFlags.GetString("repo-short")
+	repoShort, err := githubCompleteFlags.GetString("repo-short")
 	if err != nil {
-		return fmt.Errorf("error processing complete repo-short flag: %s", err)
+		return fmt.Errorf("error processing github-complete repo-short flag: %s", err)
 	}
 
-	detailsUrl, err := completeFlags.GetString("details-url")
+	detailsUrl, err := githubCompleteFlags.GetString("details-url")
 	if err != nil {
-		return fmt.Errorf("error processing complete details-url flag: %s", err)
+		return fmt.Errorf("error processing github-complete details-url flag: %s", err)
 	}
 
-	eventType, err := completeFlags.GetString("event-type")
+	eventType, err := githubCompleteFlags.GetString("event-type")
 	if err != nil {
-		return fmt.Errorf("error processing complete event-type flag: %s", err)
+		return fmt.Errorf("error processing github-complete event-type flag: %s", err)
 	}
 
-	checkRunId, err := completeFlags.GetInt64("check-run-id")
+	checkRunId, err := githubCompleteFlags.GetInt64("check-run-id")
 	if err != nil {
-		return fmt.Errorf("error processing complete check-run-id flag: %s", err)
+		return fmt.Errorf("error processing github-complete check-run-id flag: %s", err)
 	}
 
-	workflowStatus, err := completeFlags.GetString("workflow-status")
+	workflowStatus, err := githubCompleteFlags.GetString("workflow-status")
 	if err != nil {
-		return fmt.Errorf("error processing complete workflow-status flag: %s", err)
+		return fmt.Errorf("error processing github-complete workflow-status flag: %s", err)
 	}
 
 	// Done parsing flags. Silence usage when the next error is encountered
@@ -288,14 +353,9 @@ func handleCompleteCmd(cmd *cobra.Command, args []string) error {
 	slog.Debug(fmt.Sprintf("- workflowStatus: %s", workflowStatus))
 
 	slog.Info("Determining final status")
-	var conclusion string
-	switch workflowStatus {
-	case "Succeeded":
-		conclusion = "success"
-	case "Failed", "Error":
-		conclusion = "failure"
-	default:
-		return fmt.Errorf("unknown workflow status to handle: %s", workflowStatus)
+	conclusion, err := getConclusion(workflowStatus)
+	if err != nil {
+		return err
 	}
 
 	slog.Info("Fetching GitHub Access Token")
@@ -328,6 +388,167 @@ func handleCompleteCmd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error completing GitHub check run for repo %s: %s", repoShort, err)
 	}
 	slog.Info(fmt.Sprintf("Completed GitHub check run with conclusion %s for repo %s", conclusion, repoShort))
+
+	return nil
+}
+
+func handleGiteaStartCmd(cmd *cobra.Command, args []string) error {
+	// Parse command flags
+	startFlags := cmd.Flags()
+
+	giteaBaseUrl, err := startFlags.GetString("gitea-base-url")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start gitea-base-url flag: %s", err)
+	}
+
+	tokenPath, err := startFlags.GetString("token-path")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start token-path flag: %s", err)
+	}
+
+	repoShort, err := startFlags.GetString("repo-short")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start repo-short flag: %s", err)
+	}
+
+	detailsUrl, err := startFlags.GetString("details-url")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start details-url flag: %s", err)
+	}
+
+	eventType, err := startFlags.GetString("event-type")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start event-type flag: %s", err)
+	}
+
+	headSha, err := startFlags.GetString("head-sha")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-start head-sha flag: %s", err)
+	}
+
+	// Done parsing flags. Silence usage when the next error is encountered
+	cmd.SilenceUsage = true
+
+	// Print command flags
+	slog.Debug("Starting commit status with params:")
+	slog.Debug(fmt.Sprintf("- giteaBaseUrl: %s", giteaBaseUrl))
+	slog.Debug(fmt.Sprintf("- tokenPath: %s", tokenPath))
+	slog.Debug(fmt.Sprintf("- repoShort: %s", repoShort))
+	slog.Debug(fmt.Sprintf("- detailsUrl: %s", detailsUrl))
+	slog.Debug(fmt.Sprintf("- eventType: %s", eventType))
+	slog.Debug(fmt.Sprintf("- headSha: %s", headSha))
+
+	slog.Info("Reading Gitea API token")
+	token, err := getGiteaToken(tokenPath)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("Starting Gitea commit status")
+	request := &commitStatusRequest{
+		State:       "pending",
+		Context:     fmt.Sprintf("Jettison %s Flow", eventType),
+		TargetUrl:   detailsUrl,
+		Description: fmt.Sprintf("Running the %s flow in an Argo workflow", eventType),
+	}
+	err = sendGiteaRequest(
+		giteaBaseUrl,
+		http.MethodPost,
+		fmt.Sprintf("/repos/%s/statuses/%s", repoShort, headSha),
+		token,
+		request,
+	)
+	if err != nil {
+		return fmt.Errorf("error starting Gitea commit status for %s: %s", repoShort, err)
+	}
+
+	slog.Info(fmt.Sprintf("Started Gitea commit status for commit %s of repo %s", headSha, repoShort))
+
+	return nil
+}
+
+func handleGiteaCompleteCmd(cmd *cobra.Command, args []string) error {
+	// Parse command flags
+	completeFlags := cmd.Flags()
+
+	giteaBaseUrl, err := completeFlags.GetString("gitea-base-url")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete gitea-base-url flag: %s", err)
+	}
+
+	tokenPath, err := completeFlags.GetString("token-path")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete token-path flag: %s", err)
+	}
+
+	repoShort, err := completeFlags.GetString("repo-short")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete repo-short flag: %s", err)
+	}
+
+	detailsUrl, err := completeFlags.GetString("details-url")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete details-url flag: %s", err)
+	}
+
+	eventType, err := completeFlags.GetString("event-type")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete event-type flag: %s", err)
+	}
+
+	headSha, err := completeFlags.GetString("head-sha")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete head-sha flag: %s", err)
+	}
+
+	workflowStatus, err := completeFlags.GetString("workflow-status")
+	if err != nil {
+		return fmt.Errorf("error processing gitea-complete workflow-status flag: %s", err)
+	}
+
+	// Done parsing flags. Silence usage when the next error is encountered
+	cmd.SilenceUsage = true
+
+	// Print command flags
+	slog.Debug("Completing commit status with params:")
+	slog.Debug(fmt.Sprintf("- giteaBaseUrl: %s", giteaBaseUrl))
+	slog.Debug(fmt.Sprintf("- tokenPath: %s", tokenPath))
+	slog.Debug(fmt.Sprintf("- repoShort: %s", repoShort))
+	slog.Debug(fmt.Sprintf("- detailsUrl: %s", detailsUrl))
+	slog.Debug(fmt.Sprintf("- eventType: %s", eventType))
+	slog.Debug(fmt.Sprintf("- headSha: %s", headSha))
+	slog.Debug(fmt.Sprintf("- workflowStatus: %s", workflowStatus))
+
+	slog.Info("Determining final status")
+	state, err := getConclusion(workflowStatus)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("Reading Gitea API token")
+	token, err := getGiteaToken(tokenPath)
+	if err != nil {
+		return err
+	}
+
+	slog.Info("Completing Gitea commit status")
+	request := &commitStatusRequest{
+		State:       state,
+		Context:     fmt.Sprintf("Jettison %s Flow", eventType),
+		TargetUrl:   detailsUrl,
+		Description: fmt.Sprintf("The %s flow completed with status %s", eventType, workflowStatus),
+	}
+	err = sendGiteaRequest(
+		giteaBaseUrl,
+		http.MethodPost,
+		fmt.Sprintf("/repos/%s/statuses/%s", repoShort, headSha),
+		token,
+		request,
+	)
+	if err != nil {
+		return fmt.Errorf("error completing Gitea commit status for repo %s: %s", repoShort, err)
+	}
+	slog.Info(fmt.Sprintf("Completed Gitea commit status with state %s for repo %s", state, repoShort))
 
 	return nil
 }
@@ -378,27 +599,50 @@ func getInstallationAccessToken(appId int64, keyPath string, repoShort string) (
 
 // Sends a GitHub API request. The request body and response are optional
 func sendGitHubRequest(method string, path string, token string, requestBody any, response any) error {
+	githubHeaders := map[string]string{
+		"Accept":               "application/vnd.github+json",
+		"Authorization":        "Bearer " + token,
+		"X-GitHub-Api-Version": GITHUB_API_VERSION,
+	}
+	githubUrl := fmt.Sprintf("%s%s", GITHUB_API_URL, path)
+
+	return sendRequest(method, githubUrl, githubHeaders, requestBody, response)
+}
+
+// Sends a Gitea API request. See:
+// https://docs.gitea.com/api/1.24/#tag/repository/operation/repoCreateStatus
+func sendGiteaRequest(giteaBaseUrl string, method string, path string, token string, requestBody any) error {
+	giteaHeaders := map[string]string{
+		"Accept":        "application/json",
+		"Authorization": "token " + token,
+	}
+	giteaUrl := fmt.Sprintf("%s%s%s", giteaBaseUrl, GITEA_API_VERSION, path)
+	return sendRequest(method, giteaUrl, giteaHeaders, requestBody, nil)
+}
+
+func sendRequest(method string, url string, headers map[string]string, requestBody any, response any) error {
 	var body io.Reader
 	if requestBody != nil {
 		requestBytes, err := json.Marshal(requestBody)
 		if err != nil {
-			return fmt.Errorf("failed to encode request for %s %s: %s", method, path, err)
+			return fmt.Errorf("failed to encode request for %s %s: %s", method, url, err)
 		}
 		body = bytes.NewReader(requestBytes)
 	}
 
-	req, err := http.NewRequest(method, GITHUB_API_URL+path, body)
+	req, err := http.NewRequest(method, url, body)
 	if err != nil {
-		return fmt.Errorf("failed to create request for %s %s: %s", method, path, err)
+		return fmt.Errorf("failed to create request for %s %s: %s", method, url, err)
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("X-GitHub-Api-Version", GITHUB_API_VERSION)
+
+	for headerKey, headerValue := range headers {
+		req.Header.Set(headerKey, headerValue)
+	}
 	if requestBody != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
 
-	httpClient := &http.Client{Timeout: GITHUB_API_TIMEOUT}
+	httpClient := &http.Client{Timeout: API_TIMEOUT}
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return fmt.Errorf("request failed: %s", err)
@@ -407,15 +651,15 @@ func sendGitHubRequest(method string, path string, token string, requestBody any
 
 	responseBytes, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return fmt.Errorf("failed to read response for %s %s: %s", method, path, err)
+		return fmt.Errorf("failed to read response for %s %s: %s", method, url, err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		return fmt.Errorf("%s %s returned status %s: %s", method, path, resp.Status, responseBytes)
+		return fmt.Errorf("%s %s returned status %s: %s", method, url, resp.Status, responseBytes)
 	}
 
 	if response != nil {
 		if err := json.Unmarshal(responseBytes, response); err != nil {
-			return fmt.Errorf("failed to decode response for %s %s: %s", method, path, err)
+			return fmt.Errorf("failed to decode response for %s %s: %s", method, url, err)
 		}
 	}
 	return nil
@@ -474,6 +718,32 @@ func generateJwt(appId int64, privateKey *rsa.PrivateKey, now time.Time) (string
 	}
 
 	return headerPayload + "." + encoding.EncodeToString(signature), nil
+}
+
+// Reads the API token of the Gitea user
+func getGiteaToken(tokenPath string) (string, error) {
+	tokenBytes, err := os.ReadFile(tokenPath)
+	if err != nil {
+		return "", fmt.Errorf("failed to read token %s: %s", tokenPath, err)
+	}
+	token := strings.TrimSpace(string(tokenBytes))
+	if token == "" {
+		return "", fmt.Errorf("empty token %s", tokenPath)
+	}
+	return token, nil
+}
+
+// Maps the workflow status to the conclusion of a GitHub check run. Gitea
+// commit statuses use the same values for their state
+func getConclusion(workflowStatus string) (string, error) {
+	switch workflowStatus {
+	case "Succeeded":
+		return "success", nil
+	case "Failed", "Error":
+		return "failure", nil
+	default:
+		return "", fmt.Errorf("unknown workflow status to handle: %s", workflowStatus)
+	}
 }
 
 func setupLogger() {
