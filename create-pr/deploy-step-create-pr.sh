@@ -14,136 +14,224 @@ source ./generate-github-installation-access-token.sh
 source ./git-push-to-branch.sh
 
 
-#
-# Parameters
-#
+usage() {
+  echo "$0 <subcommand> [OPTIONS]"
+  echo
+  echo "Subcommands:"
+  echo "  github - Create a PR on GitHub"
+  echo "  gitea  - Create a PR on Gitea"
+  echo
+  echo "github options:"
+  echo "  --repo-url               - url of the git repo to clone"
+  echo "  --repo-short-name        - repo short name. e.g. <repo-org>/<repo-name>"
+  echo "  --repo-branch            - branch of the git repo to clone"
+  echo "  --app-id                 - github app id"
+  echo "  --app-user-id            - github app user id"
+  echo "  --app-user-name          - github app user name"
+  echo "  --key-path               - path to the private key of the github app"
+  echo "  --file-paths             - file path to apply the substituion to"
+  echo "  --image-registry         - the registry of the image. will be used as a prefix of the full image name"
+  echo "  --image-repo-prefix      - the image repository prefix"
+  echo "  --image-tag              - the image tag"
+  echo "  --image-repo-suffix      - the image repository suffix"
+  echo "  --created-pr-number-file - the path to write the created pr number to"
 
-# Url of the git repo to clone
-REPO_URL="${1}"
+  exit 1
+}
 
-# Repo short name. e.g. <repo-org>/<repo-name>
-REPO_SHORT_NAME="${2}"
-
-# Branch of the git repo to clone
-REPO_BRANCH="${3}"
-
-# GitHub App ID
-APP_ID="${4}"
-
-# GitHub App User ID
-APP_USER_ID="${5}"
-
-# GitHub App User Name
-APP_USER_NAME="${6}"
-
-# Path to the private key of the GitHub App
-KEY_PATH="${7}"
-
-# File path to apply the substituion to
-FILE_PATHS="${8}"
-
-# The registry of the image. Will be used as a prefix of the full image name
-IMAGE_REGISTRY="${9}"
-
-# The image repository prefix
-IMAGE_REPO_PREFIX="${10}"
-
-# The image tag
-IMAGE_TAG="${11}"
-
-# The image repository suffix
-IMAGE_REPO_SUFFIX="${12}"
-
-# The path to write the created PR number to
-CREATED_PR_NUMBER_FILE="${13}"
-
-debug "Deploying with parameters:"
-debug "  REPO_URL=${REPO_URL}"
-debug "  REPO_SHORT_NAME=${REPO_SHORT_NAME}"
-debug "  REPO_BRANCH=${REPO_BRANCH}"
-debug "  APP_ID=${APP_ID}"
-debug "  APP_USER_ID=${APP_USER_ID}"
-debug "  APP_USER_NAME=${APP_USER_NAME}"
-debug "  KEY_PATH=${KEY_PATH}"
-debug "  FILE_PATHS=${FILE_PATHS}"
-debug "  IMAGE_REGISTRY=${IMAGE_REGISTRY}"
-debug "  IMAGE_REPO_PREFIX=${IMAGE_REPO_PREFIX}"
-debug "  IMAGE_TAG=${IMAGE_TAG}"
-debug "  IMAGE_REPO_SUFFIX=${IMAGE_REPO_SUFFIX}"
-debug "  CREATED_PR_NUMBER_FILE=${CREATED_PR_NUMBER_FILE}"
-
-FULL_IMAGE_NAME="${IMAGE_REGISTRY}${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}:${IMAGE_TAG}"
-PR_BRANCH="${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}-${IMAGE_TAG}"
-debug "Derived parameters:"
-debug "  FULL_IMAGE_NAME=${FULL_IMAGE_NAME}"
-
-# Clone the repo
-info "Cloning the repo"
-git clone --depth 1 --branch "${REPO_BRANCH}" --single-branch "${REPO_URL}" /repo
-cd /repo
-
-# Configure git
-info "Configuring git"
-git config user.name "${APP_USER_NAME}"
-git config user.email "${APP_USER_ID}+${APP_USER_NAME}@users.noreply.github.com"
-GH_ACCESS_TOKEN="$(generate-installation-access-token "${APP_ID}" "${KEY_PATH}" "${IMAGE_REPO_PREFIX}")"
-git config user.password "${GH_ACCESS_TOKEN}"
-
-# Perform the subtitution
-for FILE_PATH in ${FILE_PATHS}; do
-  info "Substituting image version for: ${FILE_PATH}"
-  if [[ -d "${FILE_PATH}" ]]; then
-    sed --regexp-extended "s|${IMAGE_REGISTRY}${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}:[a-zA-Z0-9_.-]+|${FULL_IMAGE_NAME}|g" -i "${FILE_PATH}"/*
-  else
-    sed --regexp-extended "s|${IMAGE_REGISTRY}${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}:[a-zA-Z0-9_.-]+|${FULL_IMAGE_NAME}|g" -i "${FILE_PATH}"
+main() {
+  if [[ "$#" == 0 ]]; then
+    usage
   fi
-done
 
-# Commit to git
-info "Pushing to git"
-if git diff --quiet; then
-  warn "No changes to commit"
-  warn "Exiting early"
-  echo 0 > "${CREATED_PR_NUMBER_FILE}"
-  exit 0
-fi
+  subcommand="$1"
+  shift
 
-PR_TITLE="Bump \`${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}\` to \`${IMAGE_TAG:0:8}\`"
-PR_BODY="Bump \`${IMAGE_REPO_PREFIX}${IMAGE_REPO_SUFFIX}\` to version:
-${IMAGE_TAG}"
+  case "${subcommand}" in
+    github)
+      create-github-pr "$@"
+      ;;
+    gitea)
+      create-gitea-pr "$@"
+      ;;
+    *)
+      echo "Unknown subcommand: ${subcommand}"
+      usage
+      ;;
+  esac
+}
 
-git commit -am "${PR_TITLE}
+create-github-pr() {
+  # Parse Arguments
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+      --repo-url)
+        repo_url="${2}"
+        shift
+        shift
+        ;;
+      --repo-short-name)
+        repo_short_name="${2}"
+        shift
+        shift
+        ;;
+      --repo-branch)
+        repo_branch="${2}"
+        shift
+        shift
+        ;;
+      --app-id)
+        app_id="${2}"
+        shift
+        shift
+        ;;
+      --app-user-id)
+        app_user_id="${2}"
+        shift
+        shift
+        ;;
+      --app-user-name)
+        app_user_name="${2}"
+        shift
+        shift
+        ;;
+      --key-path)
+        key_path="${2}"
+        shift
+        shift
+        ;;
+      --file-paths)
+        file_paths="${2}"
+        shift
+        shift
+        ;;
+      --image-registry)
+        image_registry="${2}"
+        shift
+        shift
+        ;;
+      --image-repo-prefix)
+        image_repo_prefix="${2}"
+        shift
+        shift
+        ;;
+      --image-tag)
+        image_tag="${2}"
+        shift
+        shift
+        ;;
+      --image-repo-suffix)
+        image_repo_suffix="${2}"
+        shift
+        shift
+        ;;
+      --created-pr-number-file)
+        created_pr_number_file="${2}"
+        shift
+        shift
+        ;;
+      *)
+        echo "Unknown option: $1"
+        usage
+        ;;
+    esac
+  done
 
-${PR_BODY}"
+  debug "Creating GitHub PR with parameters:"
+  debug "  repo_url=${repo_url}"
+  debug "  repo_short_name=${repo_short_name}"
+  debug "  repo_branch=${repo_branch}"
+  debug "  app_id=${app_id}"
+  debug "  app_user_id=${app_user_id}"
+  debug "  app_user_name=${app_user_name}"
+  debug "  key_path=${key_path}"
+  debug "  file_paths=${file_paths}"
+  debug "  image_registry=${image_registry}"
+  debug "  image_repo_prefix=${image_repo_prefix}"
+  debug "  image_tag=${image_tag}"
+  debug "  image_repo_suffix=${image_repo_suffix}"
+  debug "  created_pr_number_file=${created_pr_number_file}"
 
-# Push to a branch
-NEW_REPO_URL="${REPO_URL/github.com/${APP_USER_NAME}:${GH_ACCESS_TOKEN}@github.com}"
-git remote set-url origin "${NEW_REPO_URL}"
-git-push-to-branch "${REPO_BRANCH}" "${PR_BRANCH}"
+  full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
+  pr_branch="${image_repo_prefix}${image_repo_suffix}-${image_tag}"
+  debug "Derived parameters:"
+  debug "  full_image_name=${full_image_name}"
 
-# Create a PR
-PULL_REQUEST_DATA="$(
-  jq --null-input \
-    --arg title "${PR_TITLE}" \
-    --arg body "${PR_BODY}" \
-    --arg head "${PR_BRANCH}" \
-    --arg base "${REPO_BRANCH}" \
-    '{title: $title, body: $body, head: $head, base: $base}'
-)"
+  # Clone the repo
+  info "Cloning the repo"
+  git clone --depth 1 --branch "${repo_branch}" --single-branch "${repo_url}" /repo
+  cd /repo
 
-CREATE_PR_RESPONSE="$(
-  curl \
-  --silent \
-  --show-error \
-  --fail \
-  --location \
-  --header "Accept: application/vnd.github+json" \
-  --header "Authorization: Bearer $GH_ACCESS_TOKEN" \
-  --header "X-GitHub-Api-Version: 2022-11-28" \
-  --data-binary "${PULL_REQUEST_DATA}"  \
-  "https://api.github.com/repos/${REPO_SHORT_NAME}/pulls"
-)"
+  # Configure git
+  info "Configuring git"
+  git config user.name "${app_user_name}"
+  git config user.email "${app_user_id}+${app_user_name}@users.noreply.github.com"
+  gh_access_token="$(generate-installation-access-token "${app_id}" "${key_path}" "${image_repo_prefix}")"
+  git config user.password "${gh_access_token}"
 
-info "Created PR with response: ${CREATE_PR_RESPONSE}"
+  # Perform the subtitution
+  for file_path in ${file_paths}; do
+    info "Substituting image version for: ${file_path}"
+    if [[ -d "${file_path}" ]]; then
+      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"/*
+    else
+      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"
+    fi
+  done
 
-echo "${CREATE_PR_RESPONSE}" | jq -re '.number' > "${CREATED_PR_NUMBER_FILE}"
+  # Commit to git
+  info "Pushing to git"
+  if git diff --quiet; then
+    warn "No changes to commit"
+    warn "Exiting early"
+    echo 0 > "${created_pr_number_file}"
+    exit 0
+  fi
+
+  pr_title="Bump \`${image_repo_prefix}${image_repo_suffix}\` to \`${image_tag:0:8}\`"
+  pr_body="Bump \`${image_repo_prefix}${image_repo_suffix}\` to version:
+  [\`${image_tag}\`](https://github.com/${image_repo_prefix}/commit/${image_tag})"
+
+  git commit -am "${pr_title}
+
+  ${pr_body}"
+
+  # Push to a branch
+  new_repo_url="${repo_url/github.com/${app_user_name}:${gh_access_token}@github.com}"
+  git remote set-url origin "${new_repo_url}"
+  git-push-to-branch "${repo_branch}" "${pr_branch}"
+
+  # Create a PR
+  pull_request_data="$(
+    jq --null-input \
+      --arg title "${pr_title}" \
+      --arg body "${pr_body}" \
+      --arg head "${pr_branch}" \
+      --arg base "${repo_branch}" \
+      '{title: $title, body: $body, head: $head, base: $base}'
+  )"
+
+  create_pr_response="$(
+    curl \
+    --silent \
+    --show-error \
+    --fail \
+    --location \
+    --header "Accept: application/vnd.github+json" \
+    --header "Authorization: Bearer ${gh_access_token}" \
+    --header "X-GitHub-Api-Version: 2022-11-28" \
+    --data-binary "${pull_request_data}"  \
+    "https://api.github.com/repos/${repo_short_name}/pulls"
+  )"
+
+  info "Created PR with response: ${create_pr_response}"
+
+  echo "${create_pr_response}" | jq -re '.number' > "${created_pr_number_file}"
+}
+
+create-gitea-pr() {
+  echo "todo: not yet implemented"
+  exit 1
+}
+
+main "$@"
