@@ -5,11 +5,13 @@ FROM scratch AS integration-test
 
 # Build the image for the deploy step
 FROM ubuntu:24.04
+# Optional kubectl release url, e.g. a mirror of https://dl.k8s.io/release
+ARG KUBECTL_RELEASE_URL=https://dl.k8s.io/release
 RUN apt-get update && \
   apt-get -y install curl git jq && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives && \
-  curl -LsSfO "https://dl.k8s.io/release/$(curl -LsSf https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl" && \
+  curl -LsSfO "${KUBECTL_RELEASE_URL}/$(curl -LsSf "${KUBECTL_RELEASE_URL}/stable.txt")/bin/linux/amd64/kubectl" && \
   chmod +x ./kubectl && \
   mv kubectl /usr/local/bin
 
