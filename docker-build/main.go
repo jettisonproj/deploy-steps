@@ -98,6 +98,11 @@ func configureCmds() {
 		"The number of expected artifacts. If set to 0, artifacts will not be placed in the artifacts dir")
 	prCmd.MarkFlagRequired("num-artifacts")
 
+	prFlags.StringArray(
+		"build-arg",
+		nil,
+		"Optional build args in the form KEY=VALUE passed to every build. Can be repeated")
+
 	commitFlags := commitCmd.Flags()
 
 	commitFlags.String("clone-path", "", "the path to the cloned repo")
@@ -148,6 +153,11 @@ func configureCmds() {
 		"The number of expected artifacts. If set to 0, artifacts will not be placed in the artifacts dir")
 	commitCmd.MarkFlagRequired("num-artifacts")
 
+	commitFlags.StringArray(
+		"build-arg",
+		nil,
+		"Optional build arg in the form KEY=VALUE passed to every build. Can be repeated")
+
 	mainCmd.AddCommand(prCmd, commitCmd)
 }
 
@@ -189,6 +199,11 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error processing pr num-artifacts flag: %s", err)
 	}
 
+	buildArgs, err := prFlags.GetStringArray("build-arg")
+	if err != nil {
+		return fmt.Errorf("error processing pr build-arg flag: %s", err)
+	}
+
 	// Done parsing flags. Silence usage when the next error is encountered
 	cmd.SilenceUsage = true
 
@@ -200,6 +215,7 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 	slog.Debug(fmt.Sprintf("- statusFile: %s", statusFile))
 	slog.Debug(fmt.Sprintf("- artifactsDir: %s", artifactsDir))
 	slog.Debug(fmt.Sprintf("- numArtifacts: %d", numArtifacts))
+	slog.Debug(fmt.Sprintf("- buildArgs: %q", buildArgs))
 
 	// Check status file and skip build if necessary
 	skipped, err := isBuildSkipped(statusFile)
@@ -230,6 +246,8 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 		"--progress",
 		"plain",
 	}
+
+	baseBuildArgs = append(baseBuildArgs, getBuildArgOpts(buildArgs)...)
 
 	// Build the pr test results image
 	buildTestResultsImgArgs := slices.Concat(baseBuildArgs, []string{
@@ -401,6 +419,11 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error processing commit num-artifacts flag: %s", err)
 	}
 
+	buildArgs, err := commitFlags.GetStringArray("build-arg")
+	if err != nil {
+		return fmt.Errorf("error processing commit build-arg flag: %s", err)
+	}
+
 	// Done parsing flags. Silence usage when the next error is encountered
 	cmd.SilenceUsage = true
 
@@ -417,6 +440,7 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 	slog.Debug(fmt.Sprintf("- dockerfileDir: %s", dockerfileDir))
 	slog.Debug(fmt.Sprintf("- artifactsDir: %s", artifactsDir))
 	slog.Debug(fmt.Sprintf("- numArtifacts: %d", numArtifacts))
+	slog.Debug(fmt.Sprintf("- buildArgs: %q", buildArgs))
 
 	// Check status file and skip build if necessary
 	skipped, err := isBuildSkipped(statusFile)
@@ -447,6 +471,8 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 		"--progress",
 		"plain",
 	}
+
+	baseBuildArgs = append(baseBuildArgs, getBuildArgOpts(buildArgs)...)
 
 	// Build the commit test results image
 	buildTestResultsImgArgs := slices.Concat(baseBuildArgs, []string{
@@ -688,6 +714,15 @@ func getBuildkitdRoot() (string, *flock.Flock, error) {
 		"reached the max number of buildkitd build roots while creating %s",
 		fmt.Sprintf(BUILDKITD_ROOT_TEMPLATE, MAX_BUILDKITD_ROOTS),
 	)
+}
+
+// Converts KEY=VALUE build args to buildctl --opt build-arg:KEY=VALUE options
+func getBuildArgOpts(buildArgs []string) []string {
+	buildArgOpts := make([]string, 0, 2*len(buildArgs))
+	for _, buildArg := range buildArgs {
+		buildArgOpts = append(buildArgOpts, "--opt", fmt.Sprintf("build-arg:%s", buildArg))
+	}
+	return buildArgOpts
 }
 
 func setupLogger() {
