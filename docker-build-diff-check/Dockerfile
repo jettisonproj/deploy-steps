@@ -6,9 +6,6 @@ FROM scratch AS integration-test
 # Build the image for the deploy step
 FROM ubuntu:24.04
 RUN apt-get update && \
-  DEBIAN_FRONTEND=noninteractive apt-get -y install software-properties-common && \
-  add-apt-repository -y ppa:git-core/ppa && \
-  apt-get update && \
   apt-get -y install git && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives
