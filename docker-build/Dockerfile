@@ -2,6 +2,7 @@
 FROM golang:1.27.1 AS build
 ARG TARGETOS
 ARG TARGETARCH
+ARG GOPROXY
 
 WORKDIR /workspace
 
@@ -14,6 +15,7 @@ RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache
 # Lint. Tests are skipped for deploy steps
 # Instead, they should be covered by the caller
 FROM build AS test-results
+ARG GOPROXY
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
   gofmt -d -e -s . && \
   go vet ./... && \
