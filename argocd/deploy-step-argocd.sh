@@ -45,9 +45,7 @@ usage() {
   echo "  --repo-url             - url of the git repo to clone"
   echo "  --repo-branch          - branch of the git repo to clone"
   echo "  --gitea-base-url       - the gitea base url. e.g. http://gitea:3000"
-  echo "  --token-path           - path to the api token of the gitea user"
-  echo "  --user-name            - the user name of the gitea user, which owns the token"
-  echo "  --user-email           - the email of the gitea user, used for its commits"
+  echo "  --config-path          - path to the config.json of the gitea user, with its username, email and token"
   echo "  --resource-path        - path to the resource inside the repo. If a directory, runs all on files in directory"
   echo "  --image-registry       - the registry of the image. Will be used as a prefix of the full image name"
   echo "  --image-repo-prefix    - the image repository prefix"
@@ -324,8 +322,8 @@ argocd-deploy-gitea() {
         shift
         shift
         ;;
-      --token-path)
-        token_path="${2}"
+      --config-path)
+        config_path="${2}"
         shift
         shift
         ;;
@@ -390,9 +388,7 @@ argocd-deploy-gitea() {
   debug "  repo_url=${repo_url}"
   debug "  repo_branch=${repo_branch}"
   debug "  gitea_base_url=${gitea_base_url}"
-  debug "  token_path=${token_path}"
-  debug "  user_name=${user_name}"
-  debug "  user_email=${user_email}"
+  debug "  config_path=${config_path}"
   debug "  resource_path=${resource_path}"
   debug "  image_registry=${image_registry}"
   debug "  image_repo_prefix=${image_repo_prefix}"
@@ -402,9 +398,15 @@ argocd-deploy-gitea() {
   debug "  argocd_app_name=${argocd_app_name}"
   debug "  status_file=${status_file}"
 
+  user_name="$(jq -re '.username' "${config_path}")"
+  user_email="$(jq -re '.email' "${config_path}")"
+  gitea_token="$(jq -re '.token' "${config_path}")"
   full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   full_test_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}-integration-test:${image_tag}"
   debug "Derived parameters:"
+  debug "  user_email=${user_email}"
+  debug "  user_name=${user_name}"
+  debug "  gitea_token=***"
   debug "  full_image_name=${full_image_name}"
   debug "  full_test_image_name=${full_test_image_name}"
 
@@ -417,7 +419,6 @@ argocd-deploy-gitea() {
   info "Configuring git"
   git config user.name "${user_name}"
   git config user.email "${user_email}"
-  gitea_token="$(cat "${token_path}")"
 
   # Perform the subtitution
   info "Substituting image version"
