@@ -41,9 +41,7 @@ usage() {
   echo "  --repo-short-name        - repo short name. e.g. <repo-org>/<repo-name>"
   echo "  --repo-branch            - branch of the git repo to clone"
   echo "  --gitea-base-url         - the gitea base url. e.g. http://gitea:3000"
-  echo "  --token-path             - path to the api token of the gitea user"
-  echo "  --user-name              - the user name of the gitea user, which owns the token"
-  echo "  --user-email             - the email of the gitea user, used for its commits"
+  echo "  --config-path            - path to the config.json of the gitea user, with its username, email and token"
   echo "  --file-paths             - file path to apply the substituion to"
   echo "  --image-registry         - the registry of the image. will be used as a prefix of the full image name"
   echo "  --image-repo-prefix      - the image repository prefix"
@@ -268,18 +266,8 @@ create-gitea-pr() {
         shift
         shift
         ;;
-      --token-path)
-        token_path="${2}"
-        shift
-        shift
-        ;;
-      --user-name)
-        user_name="${2}"
-        shift
-        shift
-        ;;
-      --user-email)
-        user_email="${2}"
+      --config-path)
+        config_path="${2}"
         shift
         shift
         ;;
@@ -325,9 +313,7 @@ create-gitea-pr() {
   debug "  repo_short_name=${repo_short_name}"
   debug "  repo_branch=${repo_branch}"
   debug "  gitea_base_url=${gitea_base_url}"
-  debug "  token_path=${token_path}"
-  debug "  user_name=${user_name}"
-  debug "  user_email=${user_email}"
+  debug "  config_path=${config_path}"
   debug "  file_paths=${file_paths}"
   debug "  image_registry=${image_registry}"
   debug "  image_repo_prefix=${image_repo_prefix}"
@@ -335,9 +321,15 @@ create-gitea-pr() {
   debug "  image_repo_suffix=${image_repo_suffix}"
   debug "  created_pr_number_file=${created_pr_number_file}"
 
+  user_name="$(jq -re '.username' "${config_path}")"
+  user_email="$(jq -re '.email' "${config_path}")"
+  gitea_token="$(jq -re '.token' "${config_path}")"
   full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   pr_branch="${image_repo_prefix}${image_repo_suffix}-${image_tag}"
   debug "Derived parameters:"
+  debug "  user_name=${user_name}"
+  debug "  user_email=${user_email}"
+  debug "  gitea_token=***"
   debug "  full_image_name=${full_image_name}"
 
   # Clone the repo
@@ -349,7 +341,6 @@ create-gitea-pr() {
   info "Configuring git"
   git config user.name "${user_name}"
   git config user.email "${user_email}"
-  gitea_token="$(cat "${token_path}")"
 
   # Perform the subtitution
   for file_path in ${file_paths}; do
