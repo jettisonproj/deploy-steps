@@ -15,7 +15,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/lmittmann/tint"
@@ -156,8 +155,8 @@ func configureCmds() {
 	giteaStartFlags.String("gitea-base-url", "", `the Gitea base url. e.g. "http://gitea:3000"`)
 	giteaStartCmd.MarkFlagRequired("gitea-base-url")
 
-	giteaStartFlags.String("token-path", "", "the path to the API token of the Gitea user")
-	giteaStartCmd.MarkFlagRequired("token-path")
+	giteaStartFlags.String("config-path", "", "the path to the config.json of the Gitea user, with its API token")
+	giteaStartCmd.MarkFlagRequired("config-path")
 
 	giteaStartFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
 	giteaStartCmd.MarkFlagRequired("repo-short")
@@ -176,8 +175,8 @@ func configureCmds() {
 	giteaCompleteFlags.String("gitea-base-url", "", `the Gitea base url. e.g. "http://gitea:3000"`)
 	giteaCompleteCmd.MarkFlagRequired("gitea-base-url")
 
-	giteaCompleteFlags.String("token-path", "", "the path to the API token of the Gitea user")
-	giteaCompleteCmd.MarkFlagRequired("token-path")
+	giteaCompleteFlags.String("config-path", "", "the path to the config.json of the Gitea user, with its API token")
+	giteaCompleteCmd.MarkFlagRequired("config-path")
 
 	giteaCompleteFlags.String("repo-short", "", `the "org/name" portion of the repo url. e.g. "osoriano/deploy-steps"`)
 	giteaCompleteCmd.MarkFlagRequired("repo-short")
@@ -401,9 +400,9 @@ func handleGiteaStartCmd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error processing gitea-start gitea-base-url flag: %s", err)
 	}
 
-	tokenPath, err := startFlags.GetString("token-path")
+	configPath, err := startFlags.GetString("config-path")
 	if err != nil {
-		return fmt.Errorf("error processing gitea-start token-path flag: %s", err)
+		return fmt.Errorf("error processing gitea-start config-path flag: %s", err)
 	}
 
 	repoShort, err := startFlags.GetString("repo-short")
@@ -432,14 +431,14 @@ func handleGiteaStartCmd(cmd *cobra.Command, args []string) error {
 	// Print command flags
 	slog.Debug("Starting commit status with params:")
 	slog.Debug(fmt.Sprintf("- giteaBaseUrl: %s", giteaBaseUrl))
-	slog.Debug(fmt.Sprintf("- tokenPath: %s", tokenPath))
+	slog.Debug(fmt.Sprintf("- configPath: %s", configPath))
 	slog.Debug(fmt.Sprintf("- repoShort: %s", repoShort))
 	slog.Debug(fmt.Sprintf("- detailsUrl: %s", detailsUrl))
 	slog.Debug(fmt.Sprintf("- eventType: %s", eventType))
 	slog.Debug(fmt.Sprintf("- headSha: %s", headSha))
 
 	slog.Info("Reading Gitea API token")
-	token, err := getGiteaToken(tokenPath)
+	token, err := getGiteaToken(configPath)
 	if err != nil {
 		return err
 	}
@@ -476,9 +475,9 @@ func handleGiteaCompleteCmd(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("error processing gitea-complete gitea-base-url flag: %s", err)
 	}
 
-	tokenPath, err := completeFlags.GetString("token-path")
+	configPath, err := completeFlags.GetString("config-path")
 	if err != nil {
-		return fmt.Errorf("error processing gitea-complete token-path flag: %s", err)
+		return fmt.Errorf("error processing gitea-complete config-path flag: %s", err)
 	}
 
 	repoShort, err := completeFlags.GetString("repo-short")
@@ -512,7 +511,7 @@ func handleGiteaCompleteCmd(cmd *cobra.Command, args []string) error {
 	// Print command flags
 	slog.Debug("Completing commit status with params:")
 	slog.Debug(fmt.Sprintf("- giteaBaseUrl: %s", giteaBaseUrl))
-	slog.Debug(fmt.Sprintf("- tokenPath: %s", tokenPath))
+	slog.Debug(fmt.Sprintf("- configPath: %s", configPath))
 	slog.Debug(fmt.Sprintf("- repoShort: %s", repoShort))
 	slog.Debug(fmt.Sprintf("- detailsUrl: %s", detailsUrl))
 	slog.Debug(fmt.Sprintf("- eventType: %s", eventType))
@@ -526,7 +525,7 @@ func handleGiteaCompleteCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	slog.Info("Reading Gitea API token")
-	token, err := getGiteaToken(tokenPath)
+	token, err := getGiteaToken(configPath)
 	if err != nil {
 		return err
 	}
@@ -720,17 +719,26 @@ func generateJwt(appId int64, privateKey *rsa.PrivateKey, now time.Time) (string
 	return headerPayload + "." + encoding.EncodeToString(signature), nil
 }
 
-// Reads the API token of the Gitea user
-func getGiteaToken(tokenPath string) (string, error) {
-	tokenBytes, err := os.ReadFile(tokenPath)
+type giteaConfig struct {
+	// Only the token is needed here, but other fields
+	// such as username and email are available
+	Token string `json:"token"`
+}
+
+// Reads the API token of the Gitea user using its config.json
+func getGiteaToken(configPath string) (string, error) {
+	configBytes, err := os.ReadFile(configPath)
 	if err != nil {
-		return "", fmt.Errorf("failed to read token %s: %s", tokenPath, err)
+		return "", fmt.Errorf("failed to read config %s: %s", configPath, err)
 	}
-	token := strings.TrimSpace(string(tokenBytes))
-	if token == "" {
-		return "", fmt.Errorf("empty token %s", tokenPath)
+	var config giteaConfig
+	if err := json.Unmarshal(configBytes, &config); err != nil {
+		return "", fmt.Errorf("failed to parse config %s: %s", configPath, err)
 	}
-	return token, nil
+	if config.Token == "" {
+		return "", fmt.Errorf("empty token in config %s", configPath)
+	}
+	return config.Token, nil
 }
 
 // Maps the workflow status to the conclusion of a GitHub check run. Gitea
