@@ -48,167 +48,140 @@ var (
 		Use:   "docker-build",
 		Short: "Build a docker image for a PR or Commit",
 		Long: `Builds a docker image for a PR or Commit.
-For commits, the docker image will be pushed if the build is successful`,
+Builds all layers and optionally pushes the image to a registry if successful`,
 		RunE: handleMainCmd,
-	}
-	prCmd = &cobra.Command{
-		Use:   "pr",
-		Short: "Build a docker image for a PR",
-		Long: `Builds a docker image for a PR.
-All layers will be built, but the image will not be pushed`,
-		RunE: handlePrCmd,
-	}
-	commitCmd = &cobra.Command{
-		Use:   "commit",
-		Short: "Build a docker image for a commit",
-		Long: `Builds a docker image for a commit.
-Builds all layers and pushes the image to a registry if successful`,
-		RunE: handleCommitCmd,
 	}
 )
 
 func configureCmds() {
-	prFlags := prCmd.Flags()
+	mainFlags := mainCmd.Flags()
 
-	prFlags.String("clone-path", "", "the path to the cloned repo")
-	prCmd.MarkFlagRequired("clone-path")
+	mainFlags.String("clone-path", "", "the path to the cloned repo")
+	mainCmd.MarkFlagRequired("clone-path")
 
-	prFlags.String("dockerfile", "", "the path to the dockerfile to build")
-	prCmd.MarkFlagRequired("dockerfile")
+	mainFlags.String("dockerfile", "", "the path to the dockerfile to build")
+	mainCmd.MarkFlagRequired("dockerfile")
 
-	prFlags.String("docker-context-dir", "", "the path to the docker context used for the build")
-	prCmd.MarkFlagRequired("docker-context-dir")
+	mainFlags.String("docker-context-dir", "", "the path to the docker context used for the build")
+	mainCmd.MarkFlagRequired("docker-context-dir")
 
-	prFlags.String(
+	mainFlags.String(
 		"status-file",
 		"",
 		"The path to the status file provided by the diff check. If the content is set to Skipped, "+
 			"no image build is performed and the command exits successfully")
-	prCmd.MarkFlagRequired("status-file")
+	mainCmd.MarkFlagRequired("status-file")
 
-	prFlags.String(
+	mainFlags.String(
 		"artifacts-dir",
 		"",
 		fmt.Sprintf("The directory to place the snapshot of the %s build target", TEST_RESULTS_TARGET))
-	prCmd.MarkFlagRequired("artifacts-dir")
+	mainCmd.MarkFlagRequired("artifacts-dir")
 
-	prFlags.Uint(
+	mainFlags.Uint(
 		"num-artifacts",
 		0,
 		"The number of expected artifacts. If set to 0, artifacts will not be placed in the artifacts dir")
-	prCmd.MarkFlagRequired("num-artifacts")
+	mainCmd.MarkFlagRequired("num-artifacts")
 
-	prFlags.StringArray(
+	mainFlags.StringArray(
 		"build-arg",
 		nil,
 		"Optional build args in the form KEY=VALUE passed to every build. Can be repeated")
 
-	commitFlags := commitCmd.Flags()
+	mainFlags.String("push-image", "", "if set to true, the image will be pushed to a registry")
+	mainCmd.MarkFlagRequired("push-image")
 
-	commitFlags.String("clone-path", "", "the path to the cloned repo")
-	commitCmd.MarkFlagRequired("clone-path")
+	mainFlags.String("image-registry", "", "The image registry used for pushing images. Set to blank to use docker hub")
+	mainCmd.MarkFlagRequired("image-registry")
 
-	commitFlags.String("revision-hash", "", "the revision id (e.g. commit sha hash)")
-	commitCmd.MarkFlagRequired("revision-hash")
+	mainFlags.String("image-repo", "", "The image repo used for pushing images. Typically the repo name")
+	mainCmd.MarkFlagRequired("image-repo")
 
-	commitFlags.String("revision-ref", "", "the ref that will be used locally")
-	commitCmd.MarkFlagRequired("revision-ref")
-
-	commitFlags.String("dockerfile", "", "the path to the dockerfile to build")
-	commitCmd.MarkFlagRequired("dockerfile")
-
-	commitFlags.String("docker-context-dir", "", "the path to the docker context used for the build")
-	commitCmd.MarkFlagRequired("docker-context-dir")
-
-	commitFlags.String("image-registry", "", "The image registry used for pushing images. Set to blank to use docker hub")
-	commitCmd.MarkFlagRequired("image-registry")
-
-	commitFlags.String("image-repo", "", "The image repo used for pushing images. Typically the repo name")
-	commitCmd.MarkFlagRequired("image-repo")
-
-	commitFlags.String(
+	mainFlags.String(
 		"dockerfile-dir",
 		"",
 		"The dockerfile-dir is used as a suffix in the image repo. "+
 			"This can be blank, but can be set to distinguish images in a monorepo. "+
 			"The full image format is: <image-registry><image-repo><dockerfile-dir>:<revision>")
-	commitCmd.MarkFlagRequired("dockerfile-dir")
+	mainCmd.MarkFlagRequired("dockerfile-dir")
 
-	commitFlags.String(
-		"status-file",
-		"",
-		"The path to the status file provided by the diff check. If the content is set to Skipped, "+
-			"no image build is performed and the command exits successfully")
-	commitCmd.MarkFlagRequired("status-file")
-
-	commitFlags.String(
-		"artifacts-dir",
-		"",
-		fmt.Sprintf("The directory to place the snapshot of the %s build target", TEST_RESULTS_TARGET))
-	commitCmd.MarkFlagRequired("artifacts-dir")
-
-	commitFlags.Uint(
-		"num-artifacts",
-		0,
-		"The number of expected artifacts. If set to 0, artifacts will not be placed in the artifacts dir")
-	commitCmd.MarkFlagRequired("num-artifacts")
-
-	commitFlags.StringArray(
-		"build-arg",
-		nil,
-		"Optional build arg in the form KEY=VALUE passed to every build. Can be repeated")
-
-	mainCmd.AddCommand(prCmd, commitCmd)
+	mainFlags.String("revision-hash", "", "the revision id (e.g. commit sha hash)")
+	mainCmd.MarkFlagRequired("revision-hash")
 }
 
 func handleMainCmd(cmd *cobra.Command, args []string) error {
-	return fmt.Errorf("must specify a subcommand")
-}
-
-func handlePrCmd(cmd *cobra.Command, args []string) error {
 	// Parse command flags
-	prFlags := cmd.Flags()
+	mainFlags := cmd.Flags()
 
-	clonePath, err := prFlags.GetString("clone-path")
+	clonePath, err := mainFlags.GetString("clone-path")
 	if err != nil {
-		return fmt.Errorf("error processing pr clone-path flag: %s", err)
+		return fmt.Errorf("error processing clone-path flag: %s", err)
 	}
 
-	dockerfile, err := prFlags.GetString("dockerfile")
+	dockerfile, err := mainFlags.GetString("dockerfile")
 	if err != nil {
-		return fmt.Errorf("error processing pr dockerfile flag: %s", err)
+		return fmt.Errorf("error processing dockerfile flag: %s", err)
 	}
 
-	dockerContextDir, err := prFlags.GetString("docker-context-dir")
+	dockerContextDir, err := mainFlags.GetString("docker-context-dir")
 	if err != nil {
-		return fmt.Errorf("error processing pr docker-context-dir flag: %s", err)
+		return fmt.Errorf("error processing docker-context-dir flag: %s", err)
 	}
 
-	statusFile, err := prFlags.GetString("status-file")
+	statusFile, err := mainFlags.GetString("status-file")
 	if err != nil {
-		return fmt.Errorf("error processing pr status-file flag: %s", err)
+		return fmt.Errorf("error processing status-file flag: %s", err)
 	}
 
-	artifactsDir, err := prFlags.GetString("artifacts-dir")
+	artifactsDir, err := mainFlags.GetString("artifacts-dir")
 	if err != nil {
-		return fmt.Errorf("error processing pr artifacts-dir flag: %s", err)
+		return fmt.Errorf("error processing artifacts-dir flag: %s", err)
 	}
 
-	numArtifacts, err := prFlags.GetUint("num-artifacts")
+	numArtifacts, err := mainFlags.GetUint("num-artifacts")
 	if err != nil {
-		return fmt.Errorf("error processing pr num-artifacts flag: %s", err)
+		return fmt.Errorf("error processing num-artifacts flag: %s", err)
 	}
 
-	buildArgs, err := prFlags.GetStringArray("build-arg")
+	buildArgs, err := mainFlags.GetStringArray("build-arg")
 	if err != nil {
-		return fmt.Errorf("error processing pr build-arg flag: %s", err)
+		return fmt.Errorf("error processing build-arg flag: %s", err)
+	}
+
+	pushImage, err := mainFlags.GetString("push-image")
+	if err != nil {
+		return fmt.Errorf("error processing push-image flag: %s", err)
+	}
+	if pushImage != "true" && pushImage != "false" {
+		return fmt.Errorf("the --push-image flag must be true or false, but got: %s", pushImage)
+	}
+
+	imageRegistry, err := mainFlags.GetString("image-registry")
+	if err != nil {
+		return fmt.Errorf("error processing image-registry flag: %s", err)
+	}
+
+	imageRepo, err := mainFlags.GetString("image-repo")
+	if err != nil {
+		return fmt.Errorf("error processing image-repo flag: %s", err)
+	}
+
+	dockerfileDir, err := mainFlags.GetString("dockerfile-dir")
+	if err != nil {
+		return fmt.Errorf("error processing dockerfile-dir flag: %s", err)
+	}
+
+	revisionHash, err := mainFlags.GetString("revision-hash")
+	if err != nil {
+		return fmt.Errorf("error processing revision-hash flag: %s", err)
 	}
 
 	// Done parsing flags. Silence usage when the next error is encountered
 	cmd.SilenceUsage = true
 
 	// Print command flags
-	slog.Debug("PR build with params:")
+	slog.Debug("Docker Build with params:")
 	slog.Debug(fmt.Sprintf("- clonePath: %s", clonePath))
 	slog.Debug(fmt.Sprintf("- dockerfile: %s", dockerfile))
 	slog.Debug(fmt.Sprintf("- dockerContextDir: %s", dockerContextDir))
@@ -216,231 +189,11 @@ func handlePrCmd(cmd *cobra.Command, args []string) error {
 	slog.Debug(fmt.Sprintf("- artifactsDir: %s", artifactsDir))
 	slog.Debug(fmt.Sprintf("- numArtifacts: %d", numArtifacts))
 	slog.Debug(fmt.Sprintf("- buildArgs: %q", buildArgs))
-
-	// Check status file and skip build if necessary
-	skipped, err := isBuildSkipped(statusFile)
-	if err != nil {
-		return fmt.Errorf("error checking skip status: %s", err)
-	}
-	if skipped {
-		slog.Warn("Build is skipped. Exiting early")
-		return nil
-	}
-	slog.Info("Continuing build")
-
-	dockerfileDirPath, dockerfileName := filepath.Split(dockerfile)
-
-	baseBuildArgs := []string{
-		BUILDCTL_NAME,
-		"build",
-		"--frontend",
-		"gateway.v0",
-		"--opt",
-		"source=docker/dockerfile:1",
-		"--opt",
-		fmt.Sprintf("filename=%s", dockerfileName),
-		"--local",
-		fmt.Sprintf("context=%s/%s", clonePath, dockerContextDir),
-		"--local",
-		fmt.Sprintf("dockerfile=%s/%s", clonePath, dockerfileDirPath),
-		"--progress",
-		"plain",
-	}
-
-	baseBuildArgs = append(baseBuildArgs, getBuildArgOpts(buildArgs)...)
-
-	// Build the pr test results image
-	buildTestResultsImgArgs := slices.Concat(baseBuildArgs, []string{
-		"--opt",
-		fmt.Sprintf("target=%s", TEST_RESULTS_TARGET),
-	})
-
-	if numArtifacts > 0 {
-		buildTestResultsImgArgs = append(
-			buildTestResultsImgArgs,
-			"--output",
-			fmt.Sprintf("type=tar,dest=%s/%s", artifactsDir, ARTIFACTS_TAR_NAME),
-		)
-	}
-
-	buildkitdEnviron, buildkitdRootLock, err := getBuildkitdEnviron()
-	if err != nil {
-		return fmt.Errorf("error getting buildkitd environ for pr: %s", err)
-	}
-	defer releaseLock(buildkitdRootLock)
-
-	slog.Info(fmt.Sprintf(
-		"Starting test results image build for pr using %s with args %s and environ %s",
-		BUILDCTL_PATH,
-		buildTestResultsImgArgs,
-		buildkitdEnviron,
-	))
-
-	buildTestResultsImgCmd := exec.Cmd{
-		Path:   BUILDCTL_PATH,
-		Args:   buildTestResultsImgArgs,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	}
-
-	buildTestResultsImgCmd.Env = append(
-		buildTestResultsImgCmd.Environ(),
-		buildkitdEnviron,
-	)
-
-	err = buildTestResultsImgCmd.Run()
-	if err != nil {
-		return fmt.Errorf("test results image build for pr failed: %s", err)
-	}
-
-	// Extract pr test result artifacts if artifacts are expected
-	if numArtifacts > 0 {
-		err = untar(fmt.Sprintf("%s/%s", artifactsDir, ARTIFACTS_TAR_NAME), artifactsDir)
-		if err != nil {
-			return fmt.Errorf("failed to extract pr test result artifacts: %s", err)
-		}
-	}
-
-	// Build the pr integration test image
-	buildTestImgArgs := slices.Concat(baseBuildArgs, []string{
-		"--opt",
-		fmt.Sprintf("target=%s", TEST_TARGET),
-	})
-
-	slog.Info(fmt.Sprintf(
-		"Starting integration test image build for pr using %s with args %s and environ %s",
-		BUILDCTL_PATH,
-		buildTestImgArgs,
-		buildkitdEnviron,
-	))
-
-	buildTestImgCmd := exec.Cmd{
-		Path:   BUILDCTL_PATH,
-		Args:   buildTestImgArgs,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	}
-
-	buildTestImgCmd.Env = append(
-		buildTestImgCmd.Environ(),
-		buildkitdEnviron,
-	)
-
-	err = buildTestImgCmd.Run()
-	if err != nil {
-		return fmt.Errorf("integration test image build for pr failed: %s", err)
-	}
-
-	// Build the PR image
-	slog.Info(fmt.Sprintf(
-		"Starting image build for PR using %s with args %s and environ %s",
-		BUILDCTL_PATH,
-		baseBuildArgs,
-		buildkitdEnviron,
-	))
-
-	buildImgCmd := exec.Cmd{
-		Path:   BUILDCTL_PATH,
-		Args:   baseBuildArgs,
-		Stdout: os.Stdout,
-		Stderr: os.Stderr,
-	}
-
-	buildImgCmd.Env = append(
-		buildImgCmd.Environ(),
-		buildkitdEnviron,
-	)
-
-	err = buildImgCmd.Run()
-	if err != nil {
-		return fmt.Errorf("image build for pr failed: %s", err)
-	}
-
-	return nil
-
-}
-
-func handleCommitCmd(cmd *cobra.Command, args []string) error {
-	// Parse command flags
-	commitFlags := cmd.Flags()
-
-	clonePath, err := commitFlags.GetString("clone-path")
-	if err != nil {
-		return fmt.Errorf("error processing commit clone-path flag: %s", err)
-	}
-
-	revisionHash, err := commitFlags.GetString("revision-hash")
-	if err != nil {
-		return fmt.Errorf("error processing commit revision-hash flag: %s", err)
-	}
-
-	revisionRef, err := commitFlags.GetString("revision-ref")
-	if err != nil {
-		return fmt.Errorf("error processing commit revision-ref flag: %s", err)
-	}
-
-	dockerfile, err := commitFlags.GetString("dockerfile")
-	if err != nil {
-		return fmt.Errorf("error processing commit dockerfile flag: %s", err)
-	}
-
-	dockerContextDir, err := commitFlags.GetString("docker-context-dir")
-	if err != nil {
-		return fmt.Errorf("error processing commit docker-context-dir flag: %s", err)
-	}
-
-	statusFile, err := commitFlags.GetString("status-file")
-	if err != nil {
-		return fmt.Errorf("error processing commit status-file flag: %s", err)
-	}
-
-	imageRegistry, err := commitFlags.GetString("image-registry")
-	if err != nil {
-		return fmt.Errorf("error processing commit image-registry flag: %s", err)
-	}
-
-	imageRepo, err := commitFlags.GetString("image-repo")
-	if err != nil {
-		return fmt.Errorf("error processing commit image-repo flag: %s", err)
-	}
-
-	dockerfileDir, err := commitFlags.GetString("dockerfile-dir")
-	if err != nil {
-		return fmt.Errorf("error processing commit dockerfile-dir flag: %s", err)
-	}
-
-	artifactsDir, err := commitFlags.GetString("artifacts-dir")
-	if err != nil {
-		return fmt.Errorf("error processing commit artifacts-dir flag: %s", err)
-	}
-
-	numArtifacts, err := commitFlags.GetUint("num-artifacts")
-	if err != nil {
-		return fmt.Errorf("error processing commit num-artifacts flag: %s", err)
-	}
-
-	buildArgs, err := commitFlags.GetStringArray("build-arg")
-	if err != nil {
-		return fmt.Errorf("error processing commit build-arg flag: %s", err)
-	}
-
-	// Done parsing flags. Silence usage when the next error is encountered
-	cmd.SilenceUsage = true
-
-	// Print command flags
-	slog.Debug("Commit build with params:")
-	slog.Debug(fmt.Sprintf("- clonePath: %s", clonePath))
-	slog.Debug(fmt.Sprintf("- revisionHash: %s", revisionHash))
-	slog.Debug(fmt.Sprintf("- revisionRef: %s", revisionRef))
-	slog.Debug(fmt.Sprintf("- dockerfile: %s", dockerfile))
-	slog.Debug(fmt.Sprintf("- dockerContextDir: %s", dockerContextDir))
-	slog.Debug(fmt.Sprintf("- statusFile: %s", statusFile))
+	slog.Debug(fmt.Sprintf("- pushImage: %s", pushImage))
 	slog.Debug(fmt.Sprintf("- imageRegistry: %s", imageRegistry))
 	slog.Debug(fmt.Sprintf("- imageRepo: %s", imageRepo))
 	slog.Debug(fmt.Sprintf("- dockerfileDir: %s", dockerfileDir))
-	slog.Debug(fmt.Sprintf("- artifactsDir: %s", artifactsDir))
-	slog.Debug(fmt.Sprintf("- numArtifacts: %d", numArtifacts))
-	slog.Debug(fmt.Sprintf("- buildArgs: %q", buildArgs))
+	slog.Debug(fmt.Sprintf("- revisionHash: %s", revisionHash))
 
 	// Check status file and skip build if necessary
 	skipped, err := isBuildSkipped(statusFile)
@@ -474,7 +227,7 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	baseBuildArgs = append(baseBuildArgs, getBuildArgOpts(buildArgs)...)
 
-	// Build the commit test results image
+	// Build the test results image
 	buildTestResultsImgArgs := slices.Concat(baseBuildArgs, []string{
 		"--opt",
 		fmt.Sprintf("target=%s", TEST_RESULTS_TARGET),
@@ -490,12 +243,12 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	buildkitdEnviron, buildkitdRootLock, err := getBuildkitdEnviron()
 	if err != nil {
-		return fmt.Errorf("error getting buildkitd environ for commit: %s", err)
+		return fmt.Errorf("error getting buildkitd environ: %s", err)
 	}
 	defer releaseLock(buildkitdRootLock)
 
 	slog.Info(fmt.Sprintf(
-		"Starting test results image build for commit using %s with args %s and environ %s",
+		"Starting test results image build using %s with args %s and environ %s",
 		BUILDCTL_PATH,
 		buildTestResultsImgArgs,
 		buildkitdEnviron,
@@ -515,34 +268,40 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestResultsImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("test results image build for commit failed: %s", err)
+		return fmt.Errorf("test results image build failed: %s", err)
 	}
 
-	// Extract commit test result artifacts if artifacts are expected
+	// Extract test result artifacts if artifacts are expected
 	if numArtifacts > 0 {
 		err = untar(fmt.Sprintf("%s/%s", artifactsDir, ARTIFACTS_TAR_NAME), artifactsDir)
 		if err != nil {
-			return fmt.Errorf("failed to extract commit test result artifacts: %s", err)
+			return fmt.Errorf("failed to extract test result artifacts: %s", err)
 		}
 	}
 
-	// Build the commit integration test image
+	// Build the integration test image
 	buildTestImgArgs := slices.Concat(baseBuildArgs, []string{
 		"--opt",
 		fmt.Sprintf("target=%s", TEST_TARGET),
-		"--output",
-		fmt.Sprintf(
-			"type=image,name=%s%s%s-%s:%s,push=true",
-			imageRegistry,
-			imageRepo,
-			dockerfileDir,
-			TEST_TARGET,
-			revisionHash,
-		),
 	})
 
+	if pushImage == "true" {
+		buildTestImgArgs = append(
+			buildTestImgArgs,
+			"--output",
+			fmt.Sprintf(
+				"type=image,name=%s%s%s-%s:%s,push=true",
+				imageRegistry,
+				imageRepo,
+				dockerfileDir,
+				TEST_TARGET,
+				revisionHash,
+			),
+		)
+	}
+
 	slog.Info(fmt.Sprintf(
-		"Starting integration test image build for commit using %s with args %s and environ %s",
+		"Starting integration test image build using %s with args %s and environ %s",
 		BUILDCTL_PATH,
 		buildTestImgArgs,
 		buildkitdEnviron,
@@ -562,23 +321,29 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildTestImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("integration test image build for commit failed: %s", err)
+		return fmt.Errorf("integration test image build failed: %s", err)
 	}
 
-	// Build the commit image
-	buildImgArgs := slices.Concat(baseBuildArgs, []string{
-		"--output",
-		fmt.Sprintf(
-			"type=image,name=%s%s%s:%s,push=true",
-			imageRegistry,
-			imageRepo,
-			dockerfileDir,
-			revisionHash,
-		),
-	})
+	// Build the image
+	buildImgArgs := baseBuildArgs
+	if pushImage == "true" {
+		buildImgArgs = slices.Concat(
+			baseBuildArgs,
+			[]string{
+				"--output",
+				fmt.Sprintf(
+					"type=image,name=%s%s%s:%s,push=true",
+					imageRegistry,
+					imageRepo,
+					dockerfileDir,
+					revisionHash,
+				),
+			},
+		)
+	}
 
 	slog.Info(fmt.Sprintf(
-		"Starting image build for commit using %s with args %s and environ %s",
+		"Starting image build using %s with args %s and environ %s",
 		BUILDCTL_PATH,
 		buildImgArgs,
 		buildkitdEnviron,
@@ -598,10 +363,11 @@ func handleCommitCmd(cmd *cobra.Command, args []string) error {
 
 	err = buildImgCmd.Run()
 	if err != nil {
-		return fmt.Errorf("image build for commit failed: %s", err)
+		return fmt.Errorf("image build failed: %s", err)
 	}
 
 	return nil
+
 }
 
 func isBuildSkipped(statusFile string) (bool, error) {
