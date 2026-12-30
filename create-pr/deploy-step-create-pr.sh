@@ -1,7 +1,10 @@
 #!/bin/bash
 #
 # Create a new pr in a specified repo after substituting a string
-# with a new value
+# with a new value.
+#
+# Works regardless of the image-registry, since this may differ across
+# environments.
 #
 set -o errexit
 set -o nounset
@@ -30,7 +33,6 @@ usage() {
   echo "  --app-user-name          - github app user name"
   echo "  --key-path               - path to the private key of the github app"
   echo "  --file-paths             - file path to apply the substituion to"
-  echo "  --image-registry         - the registry of the image. will be used as a prefix of the full image name"
   echo "  --image-repo-prefix      - the image repository prefix"
   echo "  --image-tag              - the image tag"
   echo "  --image-repo-suffix      - the image repository suffix"
@@ -43,7 +45,6 @@ usage() {
   echo "  --gitea-base-url         - the gitea base url. e.g. http://gitea:3000"
   echo "  --config-path            - path to the config.json of the gitea user, with its username, email and token"
   echo "  --file-paths             - file path to apply the substituion to"
-  echo "  --image-registry         - the registry of the image. will be used as a prefix of the full image name"
   echo "  --image-repo-prefix      - the image repository prefix"
   echo "  --image-tag              - the image tag"
   echo "  --image-repo-suffix      - the image repository suffix"
@@ -118,11 +119,6 @@ create-github-pr() {
         shift
         shift
         ;;
-      --image-registry)
-        image_registry="${2}"
-        shift
-        shift
-        ;;
       --image-repo-prefix)
         image_repo_prefix="${2}"
         shift
@@ -159,13 +155,12 @@ create-github-pr() {
   debug "  app_user_name=${app_user_name}"
   debug "  key_path=${key_path}"
   debug "  file_paths=${file_paths}"
-  debug "  image_registry=${image_registry}"
   debug "  image_repo_prefix=${image_repo_prefix}"
   debug "  image_tag=${image_tag}"
   debug "  image_repo_suffix=${image_repo_suffix}"
   debug "  created_pr_number_file=${created_pr_number_file}"
 
-  full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
+  full_image_name="${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   pr_branch="${image_repo_prefix}${image_repo_suffix}-${image_tag}"
   debug "Derived parameters:"
   debug "  full_image_name=${full_image_name}"
@@ -186,9 +181,9 @@ create-github-pr() {
   for file_path in ${file_paths}; do
     info "Substituting image version for: ${file_path}"
     if [[ -d "${file_path}" ]]; then
-      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"/*
+      sed --regexp-extended "s|${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"/*
     else
-      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"
+      sed --regexp-extended "s|${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"
     fi
   done
 
@@ -276,11 +271,6 @@ create-gitea-pr() {
         shift
         shift
         ;;
-      --image-registry)
-        image_registry="${2}"
-        shift
-        shift
-        ;;
       --image-repo-prefix)
         image_repo_prefix="${2}"
         shift
@@ -315,7 +305,6 @@ create-gitea-pr() {
   debug "  gitea_base_url=${gitea_base_url}"
   debug "  config_path=${config_path}"
   debug "  file_paths=${file_paths}"
-  debug "  image_registry=${image_registry}"
   debug "  image_repo_prefix=${image_repo_prefix}"
   debug "  image_tag=${image_tag}"
   debug "  image_repo_suffix=${image_repo_suffix}"
@@ -324,7 +313,7 @@ create-gitea-pr() {
   user_name="$(jq -re '.username' "${config_path}")"
   user_email="$(jq -re '.email' "${config_path}")"
   gitea_token="$(jq -re '.token' "${config_path}")"
-  full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
+  full_image_name="${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   pr_branch="${image_repo_prefix}${image_repo_suffix}-${image_tag}"
   debug "Derived parameters:"
   debug "  user_name=${user_name}"
@@ -346,9 +335,9 @@ create-gitea-pr() {
   for file_path in ${file_paths}; do
     info "Substituting image version for: ${file_path}"
     if [[ -d "${file_path}" ]]; then
-      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"/*
+      sed --regexp-extended "s|${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"/*
     else
-      sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"
+      sed --regexp-extended "s|${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${file_path}"
     fi
   done
 
