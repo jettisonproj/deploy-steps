@@ -1,6 +1,6 @@
 # docker-build
 
-Builds a docker image using BuildKit. For PRs and commits, the build targets are:
+Builds a docker image using BuildKit, and optionally pushes it to a registry. The build targets are:
 
 - `test-results` - This includes running the tests in docker and capturing the expected artifacts
 - `integration-test` - Verifies the test results and is capable of testing against other environments
@@ -9,4 +9,4 @@ Builds a docker image using BuildKit. For PRs and commits, the build targets are
 Additionally:
 
 - Checks a provided status file to skip the build if specified.
-- For commits, the final and `integration-test` targets are pushed
+- If `--push-image` is `true`, the final and `integration-test` targets are pushed. If `false`, all targets are built but nothing is pushed
