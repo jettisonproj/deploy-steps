@@ -20,40 +20,48 @@ source ./log.sh
 #
 
 # The repo clone url
-REPO="$1"
+REPO="${1}"
 
 # The path to clone the repo to
-CLONE_PATH="$2"
+CLONE_PATH="${2}"
 
-# The revision id (e.g. commit sha hash)
-REVISION_HASH="$3"
+# The head revision id (e.g. commit sha hash)
+HEAD_REVISION_HASH="${3}"
 
-# The ref that will be used locally
-REVISION_REF="$4"
+# The head ref that will be used locally
+HEAD_REVISION_REF="${4}"
 
 # The path to the dockerfile to build
-DOCKERFILE="$5"
+DOCKERFILE="${5}"
 
-# The path to the docker context used for the build"
-DOCKER_CONTEXT_DIR="$6"
+# The path to the docker context used for the build
+DOCKER_CONTEXT_DIR="${6}"
 
 # The path to write the status to. The value is set to Skipped if no image
 # build was performed and can be accessed if the execution was successful
-STATUS_FILE="$7"
+STATUS_FILE="${7}"
 
 # After cloning, add the override files from this directory
 # to the clone directory
-REPO_OVERRIDE_DIR="$8"
+REPO_OVERRIDE_DIR="${8}"
+
+# Optional: The base ref revision id (e.g. commit sha hash)
+BASE_REVISION_HASH="${9}"
+
+# Optional: The base ref that will be used locally
+BASE_REVISION_REF="${10}"
 
 debug "$0 with parameters:"
 debug "- REPO=${REPO}"
 debug "- CLONE_PATH=${CLONE_PATH}"
-debug "- REVISION_HASH=${REVISION_HASH}"
-debug "- REVISION_REF=${REVISION_REF}"
+debug "- HEAD_REVISION_HASH=${HEAD_REVISION_HASH}"
+debug "- HEAD_REVISION_REF=${HEAD_REVISION_REF}"
 debug "- DOCKERFILE=${DOCKERFILE}"
 debug "- DOCKER_CONTEXT_DIR=${DOCKER_CONTEXT_DIR}"
 debug "- STATUS_FILE=${STATUS_FILE}"
 debug "- REPO_OVERRIDE_DIR=${REPO_OVERRIDE_DIR}"
+debug "- BASE_REVISION_HASH=${BASE_REVISION_HASH}"
+debug "- BASE_REVISION_REF=${BASE_REVISION_REF}"
 
 info "Changing to clone path"
 mkdir -p "${CLONE_PATH}"
@@ -62,7 +70,14 @@ cd "${CLONE_PATH}"
 info "Fetching and checking out changes"
 git init
 git remote add origin "${REPO}"
-git fetch origin --depth 2 --no-tags "${REVISION_HASH}"
+
+if [[ -n "${BASE_REVISION_HASH}" ]]; then
+  git fetch origin --depth 1 --no-tags "${BASE_REVISION_HASH}"
+  git fetch origin --no-tags "${HEAD_REVISION_HASH}"
+else
+  git fetch origin --depth 2 --no-tags "${HEAD_REVISION_HASH}"
+fi
+
 git reset --hard FETCH_HEAD
 
 # Copies the files mounted into the REPO_OVERRIDE_DIR
@@ -104,8 +119,13 @@ CHANGED_FILES="$(mktemp "/tmp/$(basename "$0").XXXXXX")"
 trap 'rm -f "${CHANGED_FILES}"' EXIT
 
 info "Changed files:"
-git diff-tree --name-only --no-commit-id -r "${REVISION_HASH}" \
-  | tee "${CHANGED_FILES}"
+if [[ -n "${BASE_REVISION_HASH}" ]]; then
+  git diff --name-only "${BASE_REVISION_HASH}" "${HEAD_REVISION_HASH}" \
+    | tee "${CHANGED_FILES}"
+else
+  git diff-tree --name-only --no-commit-id -r "${HEAD_REVISION_HASH}" \
+    | tee "${CHANGED_FILES}"
+fi
 
 info "Checking for diff in docker file"
 if grep --fixed-strings --line-regexp "${DOCKERFILE}" "${CHANGED_FILES}"; then

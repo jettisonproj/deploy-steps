@@ -12,6 +12,6 @@ RUN apt-get update && \
 
 WORKDIR /root
 
-COPY log.sh docker-build-diff-check-pr.sh docker-build-diff-check-commit.sh .
+COPY log.sh docker-build-diff-check.sh .
 
-CMD ["./docker-build-diff-check-pr.sh"]
+CMD ["./docker-build-diff-check.sh"]
