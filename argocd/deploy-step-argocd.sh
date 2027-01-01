@@ -220,13 +220,8 @@ argocd-deploy-github() {
         warn "Skipping non-file: ${resource_path_part}"
       fi
     done
-  elif [[ -f "${resource_path}" ]]; then
-    info "Substituting image version for: ${resource_path}"
-    sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${resource_path}"
-    sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}-integration-test:[a-zA-Z0-9_.-]+|${full_test_image_name}|g" -i "${resource_path}"
-    sed --regexp-extended "s|(app\\.kubernetes\\.io/version[\": ]+)[a-zA-Z0-9_.-]+|\\1${image_tag}|g" -i "${resource_path}"
   else
-    error "Resource path does not exist: ${resource_path}"
+    error "Resource path is expected to be a directory: ${resource_path}"
     exit 1
   fi
 
@@ -277,28 +272,20 @@ argocd-deploy-github() {
 
   # Wait for the resource to be available
   info "Waiting for resources"
-  if [[ -d "${resource_path}" ]]; then
-    for resource_path_part in "${resource_path}"/*; do
-      if [[ -f "${resource_path_part}" ]]; then
-        file_ext=${resource_path_part##*.}
-        if [[ "${file_ext}" == yaml || "${file_ext}" == yml || "${file_ext}" == json ]]; then
-          info "Waiting for resource: ${resource_path_part}"
-          wait-for-resource "${resource_path_part}" "${image_tag}"
-        else
-          warn "Unknown file extension ${file_ext}"
-        fi
+  for resource_path_part in "${resource_path}"/*; do
+    if [[ -f "${resource_path_part}" ]]; then
+      file_ext=${resource_path_part##*.}
+      if [[ "${file_ext}" == yaml || "${file_ext}" == yml || "${file_ext}" == json ]]; then
+        info "Waiting for resource: ${resource_path_part}"
+        wait-for-resource "${resource_path_part}" "${image_tag}"
       else
-        # This may need an update if traversing the directory is needed
-        warn "Skipping non-file: ${resource_path_part}"
+        warn "Unknown file extension ${file_ext}"
       fi
-    done
-  elif [[ -f "${resource_path}" ]]; then
-    info "Waiting for resource: ${resource_path}"
-    wait-for-resource "${resource_path}" "${image_tag}"
-  else
-    error "Resource path does not exist: ${resource_path}"
-    exit 1
-  fi
+    else
+      # This may need an update if traversing the directory is needed
+      warn "Skipping non-file: ${resource_path_part}"
+    fi
+  done
 
   echo "Succeeded" > "${status_file}"
 }
@@ -429,13 +416,8 @@ argocd-deploy-gitea() {
         warn "Skipping non-file: ${resource_path_part}"
       fi
     done
-  elif [[ -f "${resource_path}" ]]; then
-    info "Substituting image version for: ${resource_path}"
-    sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}:[a-zA-Z0-9_.-]+|${full_image_name}|g" -i "${resource_path}"
-    sed --regexp-extended "s|${image_registry}${image_repo_prefix}${image_repo_suffix}-integration-test:[a-zA-Z0-9_.-]+|${full_test_image_name}|g" -i "${resource_path}"
-    sed --regexp-extended "s|(app\\.kubernetes\\.io/version[\": ]+)[a-zA-Z0-9_.-]+|\\1${image_tag}|g" -i "${resource_path}"
   else
-    error "Resource path does not exist: ${resource_path}"
+    error "Resource path is expected to be a directory: ${resource_path}"
     exit 1
   fi
 
@@ -488,28 +470,20 @@ argocd-deploy-gitea() {
 
   # Wait for the resource to be available
   info "Waiting for resources"
-  if [[ -d "${resource_path}" ]]; then
-    for resource_path_part in "${resource_path}"/*; do
-      if [[ -f "${resource_path_part}" ]]; then
-        file_ext=${resource_path_part##*.}
-        if [[ "${file_ext}" == yaml || "${file_ext}" == yml || "${file_ext}" == json ]]; then
-          info "Waiting for resource: ${resource_path_part}"
-          wait-for-resource "${resource_path_part}" "${image_tag}"
-        else
-          warn "Unknown file extension ${file_ext}"
-        fi
+  for resource_path_part in "${resource_path}"/*; do
+    if [[ -f "${resource_path_part}" ]]; then
+      file_ext=${resource_path_part##*.}
+      if [[ "${file_ext}" == yaml || "${file_ext}" == yml || "${file_ext}" == json ]]; then
+        info "Waiting for resource: ${resource_path_part}"
+        wait-for-resource "${resource_path_part}" "${image_tag}"
       else
-        # This may need an update if traversing the directory is needed
-        warn "Skipping non-file: ${resource_path_part}"
+        warn "Unknown file extension ${file_ext}"
       fi
-    done
-  elif [[ -f "${resource_path}" ]]; then
-    info "Waiting for resource: ${resource_path}"
-    wait-for-resource "${resource_path}" "${image_tag}"
-  else
-    error "Resource path does not exist: ${resource_path}"
-    exit 1
-  fi
+    else
+      # This may need an update if traversing the directory is needed
+      warn "Skipping non-file: ${resource_path_part}"
+    fi
+  done
 
   echo "Succeeded" > "${status_file}"
 }
