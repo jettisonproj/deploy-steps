@@ -1,0 +1,69 @@
+{
+  "apiVersion": "apps/v1",
+  "kind": "Deployment",
+  "metadata": {
+    "name": "rollouts-demo-pr-12-0123456",
+    "namespace": "jettisonproj",
+    "labels": {
+      "app.kubernetes.io/instance": "rollouts-demo-pr-12-0123456",
+      "app.kubernetes.io/version": "latest",
+      "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr"
+    },
+    "annotations": {
+      "jettison.io/preview-env-workflow-url": "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
+      "jettison.io/preview-env-deploy-repo-url": "https://github.com/jettisonproj/rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr",
+      "jettison.io/preview-env-url": "rollouts-demo-pr-12-0123456.osoriano.com"
+    }
+  },
+  "spec": {
+    "replicas": 1,
+    "selector": {
+      "matchLabels": {
+        "app": "rollouts-demo-pr-12-0123456",
+        "jettison-app": "rollouts-demo-pr-12-0123456",
+        "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+        "jettison.io/preview-env-deploy-repo-path": "pr"
+      }
+    },
+    "template": {
+      "metadata": {
+        "labels": {
+          "app": "rollouts-demo-pr-12-0123456",
+          "jettison-app": "rollouts-demo-pr-12-0123456",
+          "app.kubernetes.io/version": "latest",
+          "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+          "jettison.io/preview-env-deploy-repo-path": "pr"
+        },
+        "annotations": {
+          "jettison.io/preview-env-workflow-url": "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
+          "jettison.io/preview-env-deploy-repo-url": "https://github.com/jettisonproj/rollouts-demo-argo-configs.git",
+          "jettison.io/preview-env-deploy-repo-path": "pr",
+          "jettison.io/preview-env-url": "rollouts-demo-pr-12-0123456.osoriano.com"
+        }
+      },
+      "spec": {
+        "containers": [
+          {
+            "name": "rollouts-demo",
+            "image": "ghcr.io/jettisonproj/rollouts-demo:latest",
+            "ports": [
+              {
+                "name": "http",
+                "containerPort": 8080,
+                "protocol": "TCP"
+              }
+            ],
+            "resources": {
+              "requests": {
+                "memory": "32Mi",
+                "cpu": "5m"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

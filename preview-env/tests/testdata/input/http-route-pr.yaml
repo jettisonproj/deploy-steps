@@ -1,0 +1,18 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: jettisonproj
+  name: rollouts-demo-pr-http-route
+spec:
+  parentRefs:
+  - name: default-gateway
+    namespace: default
+    sectionName: http-gw
+  hostnames:
+  - rollouts-demo-pr.osoriano.com
+  rules:
+  - filters:
+    - type: RequestRedirect
+      requestRedirect:
+        scheme: https
+        statusCode: 301

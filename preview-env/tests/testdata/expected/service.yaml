@@ -1,0 +1,34 @@
+{
+  "apiVersion": "v1",
+  "kind": "Service",
+  "metadata": {
+    "name": "rollouts-demo-pr-service-12-0123456",
+    "namespace": "jettisonproj",
+    "annotations": {
+      "jettison.io/preview-env-workflow-url": "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
+      "jettison.io/preview-env-deploy-repo-url": "https://github.com/jettisonproj/rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr",
+      "jettison.io/preview-env-url": "rollouts-demo-pr-12-0123456.osoriano.com"
+    },
+    "labels": {
+      "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr"
+    }
+  },
+  "spec": {
+    "ports": [
+      {
+        "port": 80,
+        "targetPort": "http",
+        "protocol": "TCP",
+        "name": "http"
+      }
+    ],
+    "selector": {
+      "app": "rollouts-demo-pr-12-0123456",
+      "jettison-app": "rollouts-demo-pr-12-0123456",
+      "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr"
+    }
+  }
+}

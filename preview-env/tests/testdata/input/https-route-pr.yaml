@@ -1,0 +1,17 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: jettisonproj
+  name: rollouts-demo-pr-https-route
+spec:
+  parentRefs:
+  - name: default-gateway
+    namespace: default
+    sectionName: wildcard-osoriano-gw
+  hostnames:
+  - rollouts-demo-pr.osoriano.com
+  rules:
+  - backendRefs:
+    - name: rollouts-demo-pr-service
+      kind: Service
+      port: 80
