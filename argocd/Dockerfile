@@ -8,7 +8,7 @@ FROM ubuntu:24.04
 # Optional kubectl release url, e.g. a mirror of https://dl.k8s.io/release
 ARG KUBECTL_RELEASE_URL=https://dl.k8s.io/release
 RUN apt-get update && \
-  apt-get -y install curl git jq && \
+  apt-get -y install curl git jq yq && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists /var/cache/apt/archives && \
   curl -LsSfO "${KUBECTL_RELEASE_URL}/$(curl -LsSf "${KUBECTL_RELEASE_URL}/stable.txt")/bin/linux/amd64/kubectl" && \

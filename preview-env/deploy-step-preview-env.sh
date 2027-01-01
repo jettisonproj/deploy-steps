@@ -122,6 +122,7 @@ main() {
   # todo: update the resource names so they are unique, ideally with a pr/commit prefix
   # Log Python version since that may be used in the future
   python3 -V || true
+  python3 -c "import yaml; print(yaml.__file__)" || true
   python -V || true
 
   # Create the resource

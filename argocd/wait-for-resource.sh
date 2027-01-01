@@ -14,7 +14,7 @@ wait-for-resource() {
   local resource_path="$1"
   local new_tag="$2"
 
-  kind="$(kubectl get -f "${resource_path}" -o "jsonpath={.kind}")"
+  kind="$(yq -re '.kind' "${resource_path}")"
   case "${kind}" in
     Rollout)
       info "Waiting for rollout version: ${new_tag}"
