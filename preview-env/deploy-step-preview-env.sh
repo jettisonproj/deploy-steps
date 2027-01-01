@@ -21,6 +21,8 @@ usage() {
   echo "  --repo-url             - url of the git repo to clone"
   echo "  --repo-branch          - branch of the git repo to clone"
   echo "  --resource-path        - path to the resource directory containing k8s manifests inside the repo"
+  echo "  --pr-number            - the pr number for the preview environment. Used to substitute values in the manifests"
+  echo "  --workflow-url         - the url to the Argo Workflow UI of this workflow run. Added to the manifests as an annotation"
   echo "  --image-registry       - the registry of the image. Will be used as a prefix of the full image name"
   echo "  --image-repo-prefix    - the image repository prefix"
   echo "  --image-tag            - the image tag"
@@ -45,6 +47,16 @@ main() {
         ;;
       --resource-path)
         resource_path="${2}"
+        shift
+        shift
+        ;;
+      --pr-number)
+        pr_number="${2}"
+        shift
+        shift
+        ;;
+      --workflow-url)
+        workflow_url="${2}"
         shift
         shift
         ;;
@@ -79,6 +91,8 @@ main() {
   debug "  repo_url=${repo_url}"
   debug "  repo_branch=${repo_branch}"
   debug "  resource_path=${resource_path}"
+  debug "  pr_number=${pr_number}"
+  debug "  workflow_url=${workflow_url}"
   debug "  image_registry=${image_registry}"
   debug "  image_repo_prefix=${image_repo_prefix}"
   debug "  image_tag=${image_tag}"
@@ -95,7 +109,7 @@ main() {
   git clone --depth 1 --branch "${repo_branch}" --single-branch "${repo_url}" /repo
   cd /repo
 
-  # Perform the subtitution
+  # Perform the image substitution
   info "Substituting image version"
   if [[ -d "${resource_path}" ]]; then
     for resource_path_part in "${resource_path}"/*; do
@@ -119,11 +133,15 @@ main() {
     exit 1
   fi
 
-  # todo: update the resource names so they are unique, ideally with a pr/commit prefix
-  # Log Python version since that may be used in the future
-  python3 -V || true
-  python3 -c "import yaml; print(yaml.__file__)" || true
-  python -V || true
+  # Perform substitution of values for preview environment
+  info "Substituting preview environment values"
+
+  python3 /root/add-preview-environment-tags.py \
+    --repo-url "${repo_url}" \
+    --resource-path "${resource_path}" \
+    --pr-number "${pr_number}" \
+    --revision "${image_tag}" \
+    --workflow-url "${workflow_url}"
 
   # Create the resource
   info "Creating resources"
@@ -131,7 +149,7 @@ main() {
     if [[ -f "${resource_path_part}" ]]; then
       file_ext=${resource_path_part##*.}
       if [[ "${file_ext}" == yaml || "${file_ext}" == yml || "${file_ext}" == json ]]; then
-        info "Substituting image version for: ${resource_path_part}"
+        info "Creating resource: ${resource_path_part}"
         kubectl create -f "${resource_path_part}"
       else
         warn "Unknown file extension ${file_ext}"

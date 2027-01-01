@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rollouts-demo-pr
+  namespace: jettisonproj
+  labels:
+    app.kubernetes.io/instance: rollouts-demo-pr
+    app.kubernetes.io/version: latest
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rollouts-demo-pr
+      jettison-app: rollouts-demo-pr
+  template:
+    metadata:
+      labels:
+        app: rollouts-demo-pr
+        jettison-app: rollouts-demo-pr
+        app.kubernetes.io/version: latest
+    spec:
+      containers:
+        - name: rollouts-demo
+          image: ghcr.io/jettisonproj/rollouts-demo:latest
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          resources:
+            requests:
+              memory: 32Mi
+              cpu: 5m

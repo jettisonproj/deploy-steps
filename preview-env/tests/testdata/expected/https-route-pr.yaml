@@ -1,0 +1,41 @@
+{
+  "apiVersion": "gateway.networking.k8s.io/v1",
+  "kind": "HTTPRoute",
+  "metadata": {
+    "namespace": "jettisonproj",
+    "name": "rollouts-demo-pr-https-route-12-0123456",
+    "annotations": {
+      "jettison.io/preview-env-workflow-url": "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
+      "jettison.io/preview-env-deploy-repo-url": "https://github.com/jettisonproj/rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr",
+      "jettison.io/preview-env-url": "rollouts-demo-pr-12-0123456.osoriano.com"
+    },
+    "labels": {
+      "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-path": "pr"
+    }
+  },
+  "spec": {
+    "parentRefs": [
+      {
+        "name": "default-gateway",
+        "namespace": "default",
+        "sectionName": "wildcard-osoriano-gw"
+      }
+    ],
+    "hostnames": [
+      "rollouts-demo-pr-12-0123456.osoriano.com"
+    ],
+    "rules": [
+      {
+        "backendRefs": [
+          {
+            "name": "rollouts-demo-pr-service-12-0123456",
+            "kind": "Service",
+            "port": 80
+          }
+        ]
+      }
+    ]
+  }
+}
