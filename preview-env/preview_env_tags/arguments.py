@@ -39,6 +39,12 @@ def parse_args():
         required=True,
         help="the url to the Argo Workflow UI of the workflow running the deploy step",
     )
+    parser.add_argument(
+        "--preview-url-protocol",
+        type=parse_preview_url_protocol,
+        required=True,
+        help="the protocol used to access HTTPRoute hostnames. Either 'http' or 'https'",
+    )
     return parser.parse_args()
 
 
@@ -80,4 +86,10 @@ def parse_workflow_url(value):
     # Braces are rejected since they indicate an unresolved workflow template variable
     if not re.fullmatch(r"https?://[^\s{}]+", value):
         raise argparse.ArgumentTypeError(f"--workflow-url not a valid url: {value}")
+    return value
+
+
+def parse_preview_url_protocol(value):
+    if value != "http" and value != "https":
+        raise argparse.ArgumentTypeError(f"--preview-url-protocol must be either 'http' or 'https': {value}")
     return value

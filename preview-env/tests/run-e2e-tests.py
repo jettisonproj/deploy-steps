@@ -35,6 +35,7 @@ class EndToEndTest(unittest.TestCase):
                 "--pr-number", "12",
                 "--revision", "0123456789abcdef0123456789abcdef01234567",
                 "--workflow-url", "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
+                "--preview-url-protocol", "https",
             ],
             cwd=self.repo_dir,
             capture_output=True,

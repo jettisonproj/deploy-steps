@@ -56,7 +56,7 @@ def update_manifests(manifests, args):
         WORKFLOW_URL_ANNOTATION: args.workflow_url,
         DEPLOY_REPO_URL_KEY: args.repo_url,
         DEPLOY_REPO_PATH_KEY: str(args.resource_path),
-        PREVIEW_ENV_URL_ANNOTATION: preview_hostname,
+        PREVIEW_ENV_URL_ANNOTATION: f"{args.preview_url_protocol}://{preview_hostname}",
     }
 
     for resource_part_path, manifest in manifests.items():
