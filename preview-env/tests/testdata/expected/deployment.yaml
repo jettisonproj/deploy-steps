@@ -7,7 +7,7 @@
     "labels": {
       "app.kubernetes.io/instance": "rollouts-demo-pr-12-0123456",
       "app.kubernetes.io/version": "latest",
-      "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+      "jettison.io/preview-env-deploy-repo-url": "github.com_jettisonproj_rollouts-demo-argo-configs",
       "jettison.io/preview-env-deploy-repo-path": "pr"
     },
     "annotations": {
@@ -23,7 +23,7 @@
       "matchLabels": {
         "app": "rollouts-demo-pr-12-0123456",
         "jettison-app": "rollouts-demo-pr-12-0123456",
-        "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+        "jettison.io/preview-env-deploy-repo-url": "github.com_jettisonproj_rollouts-demo-argo-configs",
         "jettison.io/preview-env-deploy-repo-path": "pr"
       }
     },
@@ -33,7 +33,7 @@
           "app": "rollouts-demo-pr-12-0123456",
           "jettison-app": "rollouts-demo-pr-12-0123456",
           "app.kubernetes.io/version": "latest",
-          "jettison.io/preview-env-deploy-repo-url": "https-github.com-jettisonproj-rollouts-demo-argo-configs.git",
+          "jettison.io/preview-env-deploy-repo-url": "github.com_jettisonproj_rollouts-demo-argo-configs",
           "jettison.io/preview-env-deploy-repo-path": "pr"
         },
         "annotations": {

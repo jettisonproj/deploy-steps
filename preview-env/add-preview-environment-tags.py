@@ -160,11 +160,13 @@ def get_base_hostname(manifests):
 
 def to_label_value(value):
     """
-    Substitute the characters which are not allowed in k8s label values
+    Remove the http(s) scheme and the .git suffix, and substitute the characters
+    which are not allowed in k8s label values
 
-    For example, https://github.com/org/repo.git becomes https-github.com-org-repo.git
+    For example, https://github.com/org/repo.git becomes github.com_org_repo
     """
-    result = re.sub(r"[^A-Za-z0-9_.-]+", "-", value)
+    result = re.sub(r"^https?://|\.git$", "", value)
+    result = re.sub(r"[^A-Za-z0-9_.-]+", "_", result)
     # Label values must start and end with an alphanumeric character
     result = result.strip("_.-")
     if len(result) > MAX_NAME_LENGTH:
