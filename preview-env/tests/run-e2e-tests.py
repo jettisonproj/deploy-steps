@@ -23,6 +23,7 @@ class EndToEndTest(unittest.TestCase):
         # The deploy step runs the script from the cloned repo, using a relative resource path
         self.repo_dir = pathlib.Path(temp_dir.name)
         self.resource_path = self.repo_dir / "pr"
+        self.preview_url_file = self.repo_dir / "preview-url.txt"
         shutil.copytree(INPUT_DIR, self.resource_path)
 
     def run_script(self):
@@ -36,6 +37,7 @@ class EndToEndTest(unittest.TestCase):
                 "--revision", "0123456789abcdef0123456789abcdef01234567",
                 "--workflow-url", "https://argo.osoriano.com/workflows/jettisonproj/github-pr-abcde",
                 "--preview-url-protocol", "https",
+                "--preview-url-file", str(self.preview_url_file),
             ],
             cwd=self.repo_dir,
             capture_output=True,
@@ -53,6 +55,11 @@ class EndToEndTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual(json.loads(actual[name]), json.loads(expected[name]))
 
+        self.assertEqual(
+            self.preview_url_file.read_text(encoding="utf-8"),
+            "https://rollouts-demo-pr-12-0123456.osoriano.com\n",
+        )
+
     def test_invalid_manifest(self):
         # This is the last file, so the other files are processed before it
         (self.resource_path / "z-route.yaml").write_text(
@@ -65,6 +72,7 @@ class EndToEndTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("z-route.yaml: expected HTTPRoute hostname rollouts-demo-pr.osoriano.com", result.stderr)
         self.assertEqual(read_files(self.resource_path), before)
+        self.assertFalse(self.preview_url_file.exists())
 
 
 if __name__ == "__main__":
