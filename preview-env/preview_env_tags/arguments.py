@@ -45,6 +45,12 @@ def parse_args():
         required=True,
         help="the protocol used to access HTTPRoute hostnames. Either 'http' or 'https'",
     )
+    parser.add_argument(
+        "--preview-url-file",
+        type=pathlib.Path,
+        required=True,
+        help="the path to write the preview url to",
+    )
     return parser.parse_args()
 
 

@@ -12,7 +12,7 @@ RUN apt-get update && \
 
 WORKDIR /root
 
-COPY log.sh wait-for-resource.sh add-preview-environment-tags.py deploy-step-preview-env.sh .
+COPY log.sh wait-for-resource.sh generate-github-installation-access-token.sh post-pr-comment.sh add-preview-environment-tags.py deploy-step-preview-env.sh .
 COPY preview_env_tags ./preview_env_tags
 
 CMD ["./deploy-step-preview-env.sh"]

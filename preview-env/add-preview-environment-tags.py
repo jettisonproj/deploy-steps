@@ -34,11 +34,14 @@ VERSION_LABEL = "app.kubernetes.io/version"
 def main():
     args = parse_args()
     manifests = load_manifests(args.resource_path)
-    update_manifests(manifests, args)
+    preview_url = update_manifests(manifests, args)
     write_manifests(manifests)
+    args.preview_url_file.write_text(preview_url + "\n", encoding="utf-8")
+    log.info(f"wrote preview url to {args.preview_url_file}: {preview_url}")
 
 
 def update_manifests(manifests, args):
+    """Update the manifests in place and return the preview url"""
     base_hostname = get_base_hostname(manifests)
     log.info(f"using base hostname: {base_hostname}")
 
@@ -47,6 +50,7 @@ def update_manifests(manifests, args):
 
     base_hostname_first, base_hostname_rest = base_hostname.split(".", 1)
     preview_hostname = f"{add_preview_suffix(base_hostname_first, preview_suffix)}.{base_hostname_rest}"
+    preview_url = f"{args.preview_url_protocol}://{preview_hostname}"
 
     preview_env_labels = {
         DEPLOY_REPO_URL_KEY: to_label_value(args.repo_url),
@@ -56,7 +60,7 @@ def update_manifests(manifests, args):
         WORKFLOW_URL_ANNOTATION: args.workflow_url,
         DEPLOY_REPO_URL_KEY: args.repo_url,
         DEPLOY_REPO_PATH_KEY: str(args.resource_path),
-        PREVIEW_ENV_URL_ANNOTATION: f"{args.preview_url_protocol}://{preview_hostname}",
+        PREVIEW_ENV_URL_ANNOTATION: preview_url,
     }
 
     for resource_part_path, manifest in manifests.items():
@@ -71,6 +75,8 @@ def update_manifests(manifests, args):
             )
         except Exception as e:
             raise Exception(f"{resource_part_path}: {e}") from e
+
+    return preview_url
 
 
 def update_manifest(

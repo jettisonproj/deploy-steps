@@ -1,8 +1,7 @@
 #!/bin/bash
 #
 # Create Kubernetes resources based on manifests in git
-#
-# Then, wait for the deployment to complete
+# After the deploy is complete, post the preview url in a PR comment
 #
 set -o errexit
 set -o nounset
@@ -12,6 +11,8 @@ set -o pipefail
 cd "$(dirname "${0}")"
 source ./log.sh
 source ./wait-for-resource.sh
+source ./generate-github-installation-access-token.sh
+source ./post-pr-comment.sh
 
 
 usage() {
@@ -32,6 +33,9 @@ usage() {
   echo "  --image-tag            - the image tag"
   echo "  --image-repo-suffix    - the image repository suffix"
   echo "  --preview-url-protocol - the protocol used to access HTTPRoute hostnames. Either 'http' or 'https'"
+  echo "  --pr-repo-short-name   - short name of the repo containing the PR to comment on. e.g. <repo-org>/<repo-name>"
+  echo "  --app-id               - github app id"
+  echo "  --key-path             - path to the private key of the github app"
   echo
   echo "gitea options:"
   echo "  --repo-url             - url of the git repo to clone"
@@ -44,6 +48,9 @@ usage() {
   echo "  --image-tag            - the image tag"
   echo "  --image-repo-suffix    - the image repository suffix"
   echo "  --preview-url-protocol - the protocol used to access HTTPRoute hostnames. Either 'http' or 'https'"
+  echo "  --pr-repo-short-name   - short name of the repo containing the PR to comment on. e.g. <repo-org>/<repo-name>"
+  echo "  --gitea-base-url       - the gitea base url. e.g. http://gitea:3000"
+  echo "  --config-path          - path to the config.json of the gitea user, with its token"
 
   exit 1
 }
@@ -124,6 +131,21 @@ preview-env-github() {
         shift
         shift
         ;;
+      --pr-repo-short-name)
+        pr_repo_short_name="${2}"
+        shift
+        shift
+        ;;
+      --app-id)
+        app_id="${2}"
+        shift
+        shift
+        ;;
+      --key-path)
+        key_path="${2}"
+        shift
+        shift
+        ;;
       *)
         echo "Unknown option: $1"
         usage
@@ -142,6 +164,9 @@ preview-env-github() {
   debug "  image_tag=${image_tag}"
   debug "  image_repo_suffix=${image_repo_suffix}"
   debug "  preview_url_protocol=${preview_url_protocol}"
+  debug "  pr_repo_short_name=${pr_repo_short_name}"
+  debug "  app_id=${app_id}"
+  debug "  key_path=${key_path}"
 
   full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   full_test_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}-integration-test:${image_tag}"
@@ -179,6 +204,7 @@ preview-env-github() {
   fi
 
   # Perform substitution of values for preview environment
+  preview_url_file=/tmp/jettison-preview-url.txt
   info "Substituting preview environment values"
 
   python3 /root/add-preview-environment-tags.py \
@@ -187,7 +213,8 @@ preview-env-github() {
     --pr-number "${pr_number}" \
     --revision "${image_tag}" \
     --workflow-url "${workflow_url}" \
-    --preview-url-protocol "${preview_url_protocol}"
+    --preview-url-protocol "${preview_url_protocol}" \
+    --preview-url-file "${preview_url_file}"
 
   # Create the resource
   info "Creating resources"
@@ -222,6 +249,24 @@ preview-env-github() {
       warn "Skipping non-file: ${resource_path_part}"
     fi
   done
+
+  # Post the preview url on the PR
+  info "Posting a comment on the PR"
+  preview_url="$(cat "${preview_url_file}")"
+  comment_data="$(create-comment-data "${preview_url}" "${image_tag}")"
+  gh_access_token="$(generate-installation-access-token "${app_id}" "${key_path}" "${pr_repo_short_name}")"
+
+  # PR comments use the issues API. The pulls API is for comments on the diff
+  curl \
+    --silent \
+    --show-error \
+    --fail \
+    --location \
+    --header "Accept: application/vnd.github+json" \
+    --header "Authorization: Bearer ${gh_access_token}" \
+    --header "X-GitHub-Api-Version: 2022-11-28" \
+    --data-binary "${comment_data}" \
+    "https://api.github.com/repos/${pr_repo_short_name}/issues/${pr_number}/comments"
 
   echo "Succeeded"
 }
@@ -280,6 +325,21 @@ preview-env-gitea() {
         shift
         shift
         ;;
+      --pr-repo-short-name)
+        pr_repo_short_name="${2}"
+        shift
+        shift
+        ;;
+      --gitea-base-url)
+        gitea_base_url="${2%/}"
+        shift
+        shift
+        ;;
+      --config-path)
+        config_path="${2}"
+        shift
+        shift
+        ;;
       *)
         echo "Unknown option: $1"
         usage
@@ -298,6 +358,9 @@ preview-env-gitea() {
   debug "  image_tag=${image_tag}"
   debug "  image_repo_suffix=${image_repo_suffix}"
   debug "  preview_url_protocol=${preview_url_protocol}"
+  debug "  pr_repo_short_name=${pr_repo_short_name}"
+  debug "  gitea_base_url=${gitea_base_url}"
+  debug "  config_path=${config_path}"
 
   full_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}:${image_tag}"
   full_test_image_name="${image_registry}${image_repo_prefix}${image_repo_suffix}-integration-test:${image_tag}"
@@ -335,6 +398,7 @@ preview-env-gitea() {
   fi
 
   # Perform substitution of values for preview environment
+  preview_url_file=/tmp/jettison-preview-url.txt
   info "Substituting preview environment values"
 
   python3 /root/add-preview-environment-tags.py \
@@ -343,7 +407,8 @@ preview-env-gitea() {
     --pr-number "${pr_number}" \
     --revision "${image_tag}" \
     --workflow-url "${workflow_url}" \
-    --preview-url-protocol "${preview_url_protocol}"
+    --preview-url-protocol "${preview_url_protocol}" \
+    --preview-url-file "${preview_url_file}"
 
   # Create the resource
   info "Creating resources"
@@ -378,6 +443,24 @@ preview-env-gitea() {
       warn "Skipping non-file: ${resource_path_part}"
     fi
   done
+
+  # Post the preview url on the PR
+  info "Posting a comment on the PR"
+  preview_url="$(cat "${preview_url_file}")"
+  comment_data="$(create-comment-data "${preview_url}" "${image_tag}")"
+  gitea_token="$(jq -re '.token' "${config_path}")"
+
+  # PR comments use the issues API, same as GitHub
+  curl \
+    --silent \
+    --show-error \
+    --fail \
+    --location \
+    --header "Accept: application/json" \
+    --header "Authorization: token ${gitea_token}" \
+    --header "Content-Type: application/json" \
+    --data-binary "${comment_data}" \
+    "${gitea_base_url}/api/v1/repos/${pr_repo_short_name}/issues/${pr_number}/comments"
 
   echo "Succeeded"
 }
